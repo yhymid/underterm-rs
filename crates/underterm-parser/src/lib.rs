@@ -125,7 +125,7 @@ impl Dispatcher<'_> {
     }
 
     fn sgr(&mut self, params: &Params) {
-        let groups: Vec<Vec<u16>> = params.iter().map(<[u16]>::to_vec).collect();
+        let groups: Vec<Vec<u16>> = params.iter().map(|group| group.to_vec()).collect();
         let groups = if groups.is_empty() {
             vec![vec![0]]
         } else {
@@ -187,9 +187,6 @@ impl Dispatcher<'_> {
                         foreground = color;
                     } else {
                         background = color;
-                    }
-                    if group.len() > 1 {
-                        // A colon group occupies one Params entry.
                     }
                 }
                 index += 1;
