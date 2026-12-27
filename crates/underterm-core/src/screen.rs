@@ -164,7 +164,8 @@ impl Screen {
                 let end = self.cursor.row * self.columns + self.cursor.column + 1;
                 self.cells[..end].fill(blank);
             }
-            2 | 3 => self.cells.fill(blank),
+            2 => self.cells.fill(blank),
+            3 => {}
             _ => {
                 let start = self.cursor.row * self.columns + self.cursor.column;
                 self.cells[start..].fill(blank);
