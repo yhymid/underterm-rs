@@ -107,9 +107,20 @@ pub(super) fn encode_key(key: Key, modifiers: KeyModifiers, modes: TerminalModes
             let mut buffer = [0; 4];
             output.extend_from_slice(character.encode_utf8(&mut buffer).as_bytes());
         }
-        Key::Enter => output.extend_from_slice(b"\r"),
-        Key::Tab if modifiers.shift && !modifiers.alt && !modifiers.control => {
-            output.extend_from_slice(b"\x1b[Z");
+        Key::Enter => {
+            if modifiers.alt {
+                output.push(0x1b);
+            }
+            output.push(b'\r');
+        }
+        Key::Tab if modifiers.shift => {
+            if modifiers.alt || modifiers.control {
+                output.extend_from_slice(
+                    format!("\x1b[1;{}Z", modifiers.parameter()).as_bytes(),
+                );
+            } else {
+                output.extend_from_slice(b"\x1b[Z");
+            }
         }
         Key::Tab => {
             if modifiers.alt {
@@ -117,8 +128,18 @@ pub(super) fn encode_key(key: Key, modifiers: KeyModifiers, modes: TerminalModes
             }
             output.push(b'\t');
         }
-        Key::Backspace => output.push(0x7f),
-        Key::Escape => output.push(0x1b),
+        Key::Backspace => {
+            if modifiers.alt {
+                output.push(0x1b);
+            }
+            output.push(0x7f);
+        }
+        Key::Escape => {
+            if modifiers.alt {
+                output.push(0x1b);
+            }
+            output.push(0x1b);
+        }
         Key::Up | Key::Down | Key::Right | Key::Left => {
             let final_byte = match key {
                 Key::Up => b'A',
@@ -241,6 +262,9 @@ pub(super) fn encode_mouse_event(event: MouseEvent, modes: TerminalModes) -> Opt
         }
         code |= 32;
     }
+    if is_release && !modes.sgr_mouse {
+        code = 3;
+    }
     if modifiers.shift {
         code |= 4;
     }
@@ -257,9 +281,6 @@ pub(super) fn encode_mouse_event(event: MouseEvent, modes: TerminalModes) -> Opt
         let suffix = if is_release { 'm' } else { 'M' };
         Some(format!("\\x1b[<{};{};{}{}", code, x, y, suffix).into_bytes())
     } else {
-        if is_release {
-            code = 3;
-        }
         if is_wheel {
             code = code.max(64);
         }
