@@ -8,6 +8,9 @@ use underterm_core::{Screen, ScreenError};
 use underterm_parser::{ModeChange, TerminalParser};
 use underterm_scrollback::{HistoryRow, Scrollback};
 
+mod input;
+pub use input::{Key, KeyModifiers};
+
 /// Mouse tracking protocol currently selected by the application.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MouseTracking {
@@ -185,6 +188,24 @@ impl Terminal {
 
     pub fn set_scrollback_limit(&mut self, limit: usize) {
         self.scrollback.set_limit(limit);
+    }
+
+    /// Encode a key event according to the active DEC input modes.
+    #[must_use]
+    pub fn encode_key(&self, key: Key, modifiers: KeyModifiers) -> Vec<u8> {
+        input::encode_key(key, modifiers, self.modes)
+    }
+
+    /// Encode pasted text, adding bracketed-paste delimiters when enabled.
+    #[must_use]
+    pub fn encode_paste(&self, text: &str) -> Vec<u8> {
+        input::encode_paste(text, self.modes)
+    }
+
+    /// Encode a focus-in/out event when focus reporting is enabled.
+    #[must_use]
+    pub fn encode_focus_event(&self, focused: bool) -> Option<Vec<u8>> {
+        input::encode_focus_event(focused, self.modes)
     }
 
     #[must_use]
