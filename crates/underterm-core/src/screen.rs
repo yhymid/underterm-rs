@@ -31,6 +31,7 @@ pub struct Screen {
     wrap_pending: bool,
     scroll_top: usize,
     scroll_bottom: usize,
+    hyperlink: Option<u32>,
 }
 
 impl Screen {
@@ -56,6 +57,7 @@ impl Screen {
             wrap_pending: false,
             scroll_top: 0,
             scroll_bottom: rows - 1,
+            hyperlink: None,
         })
     }
 
@@ -84,6 +86,10 @@ impl Screen {
 
     pub fn set_attributes(&mut self, attributes: Attributes) {
         self.attributes = attributes;
+    }
+
+    pub fn set_hyperlink(&mut self, hyperlink: Option<u32>) {
+        self.hyperlink = hyperlink;
     }
 
     pub fn reset_rendition(&mut self) {
@@ -315,6 +321,7 @@ impl Screen {
             foreground: self.foreground,
             background: self.background,
             attributes: self.attributes,
+            hyperlink: self.hyperlink,
             ..Cell::default()
         };
 
@@ -323,6 +330,7 @@ impl Screen {
                 character: ' ',
                 width: 0,
                 continuation: true,
+                hyperlink: self.hyperlink,
                 ..Cell::default()
             };
         }
