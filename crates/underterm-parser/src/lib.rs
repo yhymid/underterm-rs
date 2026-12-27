@@ -11,6 +11,13 @@ use vte::{Params, Perform};
 
 const MAX_HYPERLINKS: usize = 4096;
 
+/// A DEC private mode transition emitted by the parser.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModeChange {
+    pub mode: u16,
+    pub enabled: bool,
+}
+
 /// Stateful parser. Keep one instance per terminal session.
 pub struct TerminalParser {
     parser: vte::Parser,
@@ -22,6 +29,7 @@ pub struct TerminalParser {
     active_hyperlink: Option<u32>,
     next_hyperlink_id: u32,
     scrolled_rows: Vec<(Vec<underterm_core::Cell>, bool)>,
+    mode_changes: Vec<ModeChange>,
 }
 
 impl Default for TerminalParser {
@@ -43,12 +51,27 @@ impl TerminalParser {
             active_hyperlink: None,
             next_hyperlink_id: 1,
             scrolled_rows: Vec::new(),
+            mode_changes: Vec::new(),
         }
     }
 
     /// Feed bytes received from a PTY or another terminal byte stream.
     pub fn advance(&mut self, screen: &mut Screen, bytes: &[u8]) {
-        let mut performer = Dispatcher {
+        let mut performer = self.dispatcher(screen);
+        self.parser.advance(&mut performer, bytes);
+    }
+
+    /// Advance until a DEC private mode transition is dispatched or the input
+    /// slice is exhausted. The returned byte count lets the owner switch
+    /// buffers before parsing the remaining output.
+    pub fn advance_until_mode_change(&mut self, screen: &mut Screen, bytes: &[u8]) -> usize {
+        let mut performer = self.dispatcher(screen);
+        self.parser
+            .advance_until_terminated(&mut performer, bytes)
+    }
+
+    fn dispatcher<'a>(&'a mut self, screen: &'a mut Screen) -> Dispatcher<'a> {
+        Dispatcher {
             screen,
             saved_cursor: &mut self.saved_cursor,
             foreground: &mut self.foreground,
@@ -58,8 +81,8 @@ impl TerminalParser {
             active_hyperlink: &mut self.active_hyperlink,
             next_hyperlink_id: &mut self.next_hyperlink_id,
             scrolled_rows: &mut self.scrolled_rows,
-        };
-        self.parser.advance(&mut performer, bytes);
+            mode_changes: &mut self.mode_changes,
+        }
     }
 
     /// Feed a UTF-8 string, useful for tests and text-oriented callers.
@@ -77,6 +100,10 @@ impl TerminalParser {
     pub fn take_scrolled_rows(&mut self) -> Vec<(Vec<underterm_core::Cell>, bool)> {
         std::mem::take(&mut self.scrolled_rows)
     }
+
+    pub fn take_mode_changes(&mut self) -> Vec<ModeChange> {
+        std::mem::take(&mut self.mode_changes)
+    }
 }
 
 struct Dispatcher<'a> {
@@ -89,6 +116,7 @@ struct Dispatcher<'a> {
     active_hyperlink: &'a mut Option<u32>,
     next_hyperlink_id: &'a mut u32,
     scrolled_rows: &'a mut Vec<(Vec<underterm_core::Cell>, bool)>,
+    mode_changes: &'a mut Vec<ModeChange>,
 }
 
 impl Dispatcher<'_> {
@@ -258,7 +286,23 @@ impl Perform for Dispatcher<'_> {
     }
 
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: char) {
-        if ignore || !intermediates.is_empty() {
+        if ignore {
+            return;
+        }
+
+        if intermediates == b"?" && matches!(action, 'h' | 'l') {
+            for group in params.iter() {
+                if let Some(&mode) = group.first() {
+                    self.mode_changes.push(ModeChange {
+                        mode,
+                        enabled: action == 'h',
+                    });
+                }
+            }
+            return;
+        }
+
+        if !intermediates.is_empty() {
             return;
         }
 
@@ -363,6 +407,10 @@ impl Perform for Dispatcher<'_> {
     fn hook(&mut self, _params: &Params, _intermediates: &[u8], _ignore: bool, _action: char) {}
     fn put(&mut self, _byte: u8) {}
     fn unhook(&mut self) {}
+
+    fn terminated(&self) -> bool {
+        !self.mode_changes.is_empty()
+    }
 }
 
 #[cfg(test)]
