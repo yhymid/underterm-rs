@@ -28,9 +28,13 @@ impl std::fmt::Display for ShmBufferError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::ZeroDimensions => write!(formatter, "shared-memory dimensions must be non-zero"),
-            Self::DimensionsTooLarge => write!(formatter, "shared-memory dimensions exceed Wayland limits"),
+            Self::DimensionsTooLarge => {
+                write!(formatter, "shared-memory dimensions exceed Wayland limits")
+            },
             Self::AllocationFailed => write!(formatter, "could not allocate shared-memory frame"),
-            Self::FrameSizeMismatch => write!(formatter, "renderer frame dimensions do not match buffer"),
+            Self::FrameSizeMismatch => {
+                write!(formatter, "renderer frame dimensions do not match buffer")
+            },
         }
     }
 }
@@ -143,9 +147,10 @@ mod tests {
 
     fn sample_frame() -> Frame {
         let mut frame = Frame::new(1, 1).unwrap();
-        // Frame is intentionally opaque to callers; render a pixel through the
-        // public RGBA data path by using the test-only constructor helper below.
-        frame.pixels_mut().copy_from_slice(&[0x12, 0x34, 0x56, 0x78]);
+        // Populate a single RGBA pixel for deterministic conversion tests.
+        frame
+            .pixels_mut()
+            .copy_from_slice(&[0x12, 0x34, 0x56, 0x78]);
         frame
     }
 
@@ -172,10 +177,7 @@ mod tests {
     fn converts_rgba_to_native_argb_word() {
         let mut buffer = ShmBuffer::new(1, 1, ShmFormat::Argb8888).unwrap();
         buffer.update_from_frame(&sample_frame()).unwrap();
-        assert_eq!(
-            buffer.bytes(),
-            &0x7812_3456_u32.to_ne_bytes()
-        );
+        assert_eq!(buffer.bytes(), &0x7812_3456_u32.to_ne_bytes());
     }
 
     #[test]
