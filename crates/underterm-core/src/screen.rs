@@ -376,8 +376,9 @@ impl Screen {
         }
 
         let remaining = self.rows - count;
+        let blank = self.blank_cell();
         self.cells.copy_within(count * self.columns.., 0);
-        self.cells[remaining * self.columns..].fill(Cell::default());
+        self.cells[remaining * self.columns..].fill(blank);
         self.cursor.row = self.cursor.row.saturating_sub(count);
     }
 
