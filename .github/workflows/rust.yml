@@ -1,0 +1,30 @@
+name: Rust rewrite
+
+on:
+  push:
+    branches: [rust-rewrite]
+  pull_request:
+    branches: [master, rust-rewrite]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust workspace
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Test
+        run: cargo test --workspace --all-targets
+      - name: Lint
+        run: cargo clippy --workspace --all-targets
