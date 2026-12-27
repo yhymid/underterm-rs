@@ -43,9 +43,7 @@ impl TerminalParser {
             background: &mut self.background,
             attributes: &mut self.attributes,
         };
-        for byte in bytes {
-            self.parser.advance(&mut performer, *byte);
-        }
+        self.parser.advance(&mut performer, bytes);
     }
 
     /// Feed a UTF-8 string, useful for tests and text-oriented callers.
