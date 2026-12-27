@@ -39,10 +39,14 @@ impl Screen {
             return Err(ScreenError::ZeroDimensions);
         }
 
+        let Some(cell_count) = columns.checked_mul(rows) else {
+            return Err(ScreenError::ZeroDimensions);
+        };
+
         Ok(Self {
             columns,
             rows,
-            cells: vec![Cell::default(); columns * rows],
+            cells: vec![Cell::default(); cell_count],
             cursor: Cursor::default(),
             wraparound: true,
             foreground: Color::Default,
