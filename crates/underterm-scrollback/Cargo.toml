@@ -1,0 +1,13 @@
+[package]
+name = "underterm-scrollback"
+version = "0.1.0"
+description = "Bounded terminal scrollback storage"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+underterm-core = { path = "../underterm-core" }
+
+[lints]
+workspace = true
