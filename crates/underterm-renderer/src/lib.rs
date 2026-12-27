@@ -4,7 +4,7 @@
 //! which a Wayland/X11 backend can copy into its native shared-memory buffer.
 
 use fontdue::{Font, FontSettings};
-use underterm_core::{Color, Screen};
+use underterm_core::{Attributes, Color, Screen};
 
 /// Errors returned while loading a font or creating a frame.
 #[derive(Debug)]
@@ -188,35 +188,67 @@ impl Renderer {
                     continue;
                 }
 
-                let background = self.resolve_color(cell.background, false);
-                let foreground = self.resolve_color(cell.foreground, true);
+                let mut background = self.resolve_color(cell.background, false);
+                let mut foreground = self.resolve_color(cell.foreground, true);
+                if cell.attributes.contains(Attributes::INVERSE) {
+                    std::mem::swap(&mut foreground, &mut background);
+                }
+                if cell.attributes.contains(Attributes::HIDDEN) {
+                    foreground = background;
+                }
 
+                let cell_pixel_width = self.cell_width * usize::from(cell.width.max(1));
                 frame.fill_rect(
                     x,
                     y,
-                    self.cell_width * usize::from(cell.width.max(1)),
+                    cell_pixel_width,
                     self.cell_height,
                     [background[0], background[1], background[2], 255],
                 );
 
-                if cell.character == ' ' || cell.character.is_control() {
-                    continue;
+                if !cell.attributes.contains(Attributes::HIDDEN)
+                    && cell.character != ' '
+                    && !cell.character.is_control()
+                {
+                    let (metrics, bitmap) = self.font.rasterize(cell.character, self.font_size);
+                    let glyph_x = x as i32 + metrics.xmin;
+                    let glyph_y =
+                        y as i32 + self.baseline - (metrics.height as i32 + metrics.ymin);
+                    let bold = cell.attributes.contains(Attributes::BOLD);
+                    for glyph_row in 0..metrics.height {
+                        for glyph_column in 0..metrics.width {
+                            let alpha = bitmap[glyph_row * metrics.width + glyph_column];
+                            if alpha != 0 {
+                                let px = glyph_x + glyph_column as i32;
+                                let py = glyph_y + glyph_row as i32;
+                                frame.blend_pixel(px, py, foreground, alpha);
+                                if bold {
+                                    frame.blend_pixel(px + 1, py, foreground, alpha);
+                                }
+                            }
+                        }
+                    }
                 }
 
-                let (metrics, bitmap) = self.font.rasterize(cell.character, self.font_size);
-                let glyph_x = x as i32 + metrics.xmin;
-                let glyph_y = y as i32 + self.baseline - (metrics.height as i32 + metrics.ymin);
-                for glyph_row in 0..metrics.height {
-                    for glyph_column in 0..metrics.width {
-                        let alpha = bitmap[glyph_row * metrics.width + glyph_column];
-                        if alpha != 0 {
-                            frame.blend_pixel(
-                                glyph_x + glyph_column as i32,
-                                glyph_y + glyph_row as i32,
-                                foreground,
-                                alpha,
-                            );
-                        }
+                let decoration_y = y + self.cell_height.saturating_sub(2);
+                if cell.attributes.contains(Attributes::UNDERLINE) {
+                    for offset in 0..cell_pixel_width {
+                        frame.blend_pixel(
+                            (x + offset) as i32,
+                            decoration_y as i32,
+                            foreground,
+                            255,
+                        );
+                    }
+                }
+                if cell.attributes.contains(Attributes::STRIKETHROUGH) {
+                    for offset in 0..cell_pixel_width {
+                        frame.blend_pixel(
+                            (x + offset) as i32,
+                            (y + self.cell_height / 2) as i32,
+                            foreground,
+                            255,
+                        );
                     }
                 }
             }
