@@ -450,6 +450,8 @@ impl Screen {
         self.scroll_top = 0;
         self.scroll_bottom = self.rows - 1;
         self.cursor = Cursor::default();
+        self.saved_cursor = Cursor::default();
+        self.wraparound = true;
         self.wrap_pending = false;
         self.hyperlink = None;
         self.reset_rendition();
