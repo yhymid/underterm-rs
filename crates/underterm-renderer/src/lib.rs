@@ -103,13 +103,47 @@ pub struct Renderer {
 }
 
 impl Renderer {
+    /// Load the first installed monospace face using fontconfig/system font
+    /// discovery through fontdb.
+    pub fn from_system_monospace(font_size: f32) -> Result<Self, RendererError> {
+        let mut database = fontdb::Database::new();
+        database.load_system_fonts();
+        let query = fontdb::Query {
+            families: &[fontdb::Family::Monospace],
+            weight: fontdb::Weight::NORMAL,
+            stretch: fontdb::Stretch::Normal,
+            style: fontdb::Style::Normal,
+        };
+        let face_id = database
+            .query(&query)
+            .ok_or_else(|| RendererError::InvalidFont("no system monospace font found".to_owned()))?;
+        let (bytes, collection_index) = database
+            .with_face_data(face_id, |data, index| (data.to_vec(), index))
+            .ok_or_else(|| RendererError::InvalidFont("unable to read selected font".to_owned()))?;
+        Self::from_font_bytes_with_index(&bytes, font_size, collection_index)
+    }
+
     pub fn from_font_bytes(bytes: &[u8], font_size: f32) -> Result<Self, RendererError> {
+        Self::from_font_bytes_with_index(bytes, font_size, 0)
+    }
+
+    fn from_font_bytes_with_index(
+        bytes: &[u8],
+        font_size: f32,
+        collection_index: u32,
+    ) -> Result<Self, RendererError> {
         if !font_size.is_finite() || font_size <= 0.0 {
             return Err(RendererError::InvalidDimensions);
         }
 
-        let font = Font::from_bytes(bytes, FontSettings::default())
-            .map_err(|error| RendererError::InvalidFont(format!("{error:?}")))?;
+        let font = Font::from_bytes(
+            bytes,
+            FontSettings {
+                collection_index,
+                ..FontSettings::default()
+            },
+        )
+        .map_err(|error| RendererError::InvalidFont(format!("{error:?}")))?;
         let metrics = font.metrics('M', font_size);
         let line = font.horizontal_line_metrics(font_size);
         let cell_width = metrics.advance_width.ceil().max(1.0) as usize;
