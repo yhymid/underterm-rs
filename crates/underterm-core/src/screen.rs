@@ -1,6 +1,6 @@
 use unicode_width::UnicodeWidthChar;
 
-use crate::Cell;
+use crate::{Attributes, Cell, Color};
 
 /// Cursor position in zero-based screen coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -27,6 +27,10 @@ pub struct Screen {
     cells: Vec<Cell>,
     cursor: Cursor,
     wraparound: bool,
+    foreground: Color,
+    background: Color,
+    attributes: Attributes,
+    saved_cursor: Cursor,
 }
 
 impl Screen {
@@ -41,6 +45,10 @@ impl Screen {
             cells: vec![Cell::default(); columns * rows],
             cursor: Cursor::default(),
             wraparound: true,
+            foreground: Color::Default,
+            background: Color::Default,
+            attributes: Attributes::empty(),
+            saved_cursor: Cursor::default(),
         })
     }
 
@@ -57,6 +65,46 @@ impl Screen {
     #[must_use]
     pub const fn cursor(&self) -> Cursor {
         self.cursor
+    }
+
+    pub fn set_foreground(&mut self, color: Color) { self.foreground = color; }
+
+    pub fn set_background(&mut self, color: Color) { self.background = color; }
+
+    pub fn set_attributes(&mut self, attributes: Attributes) { self.attributes = attributes; }
+
+    pub fn reset_rendition(&mut self) {
+        self.foreground = Color::Default;
+        self.background = Color::Default;
+        self.attributes = Attributes::empty();
+    }
+
+    pub fn save_cursor(&mut self) { self.saved_cursor = self.cursor; }
+
+    pub fn restore_cursor(&mut self) { self.set_cursor(self.saved_cursor.column, self.saved_cursor.row); }
+
+    pub fn erase_line(&mut self, mode: u16) {
+        let start = self.cursor.row * self.columns;
+        let (from, to) = match mode {
+            1 => (start, start + self.cursor.column + 1),
+            2 => (start, start + self.columns),
+            _ => (start + self.cursor.column, start + self.columns),
+        };
+        self.cells[from..to].fill(Cell::default());
+    }
+
+    pub fn erase_display(&mut self, mode: u16) {
+        match mode {
+            1 => {
+                let end = self.cursor.row * self.columns + self.cursor.column + 1;
+                self.cells[..end].fill(Cell::default());
+            }
+            2 | 3 => self.cells.fill(Cell::default()),
+            _ => {
+                let start = self.cursor.row * self.columns + self.cursor.column;
+                self.cells[start..].fill(Cell::default());
+            }
+        }
     }
 
     pub fn set_wraparound(&mut self, enabled: bool) {
@@ -137,6 +185,9 @@ impl Screen {
         self.cells[index] = Cell {
             character,
             width: width as u8,
+            foreground: self.foreground,
+            background: self.background,
+            attributes: self.attributes,
             ..Cell::default()
         };
 
@@ -163,6 +214,7 @@ impl Screen {
     pub fn clear(&mut self) {
         self.cells.fill(Cell::default());
         self.cursor = Cursor::default();
+        self.reset_rendition();
     }
 
     /// Scroll the visible grid upward, discarding the requested number of rows.
@@ -184,7 +236,8 @@ impl Screen {
             return Err(ScreenError::ZeroDimensions);
         }
 
-        let mut resized = vec![Cell::default(); columns * rows];
+        let Some(new_len) = columns.checked_mul(rows) else { return Err(ScreenError::ZeroDimensions); };
+        let mut resized = vec![Cell::default(); new_len];
         let copy_columns = self.columns.min(columns);
         let copy_rows = self.rows.min(rows);
 
