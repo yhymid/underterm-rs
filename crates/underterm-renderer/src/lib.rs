@@ -3,8 +3,6 @@
 //! The renderer owns no window-system resources. It produces an RGBA frame
 //! which a Wayland/X11 backend can copy into its native shared-memory buffer.
 
-use std::collections::HashMap;
-
 use fontdue::{Font, FontSettings};
 use underterm_core::{Color, Screen};
 
@@ -99,30 +97,9 @@ pub struct Renderer {
     baseline: i32,
     default_foreground: [u8; 3],
     default_background: [u8; 3],
-    glyph_cache: HashMap<char, (fontdue::Metrics, Vec<u8>)>,
 }
 
 impl Renderer {
-    /// Load the first installed monospace face using fontconfig/system font
-    /// discovery through fontdb.
-    pub fn from_system_monospace(font_size: f32) -> Result<Self, RendererError> {
-        let mut database = fontdb::Database::new();
-        database.load_system_fonts();
-        let query = fontdb::Query {
-            families: &[fontdb::Family::Monospace],
-            weight: fontdb::Weight::NORMAL,
-            stretch: fontdb::Stretch::Normal,
-            style: fontdb::Style::Normal,
-        };
-        let face_id = database
-            .query(&query)
-            .ok_or_else(|| RendererError::InvalidFont("no system monospace font found".to_owned()))?;
-        let (bytes, collection_index) = database
-            .with_face_data(face_id, |data, index| (data.to_vec(), index))
-            .ok_or_else(|| RendererError::InvalidFont("unable to read selected font".to_owned()))?;
-        Self::from_font_bytes_with_index(&bytes, font_size, collection_index)
-    }
-
     pub fn from_font_bytes(bytes: &[u8], font_size: f32) -> Result<Self, RendererError> {
         Self::from_font_bytes_with_index(bytes, font_size, 0)
     }
@@ -164,7 +141,6 @@ impl Renderer {
             baseline,
             default_foreground: [230, 230, 230],
             default_background: [16, 16, 16],
-            glyph_cache: HashMap::new(),
         })
     }
 
@@ -223,7 +199,7 @@ impl Renderer {
                     [background[0], background[1], background[2], 255],
                 );
 
-                if cell.continuation || cell.character == ' ' || cell.character.is_control() {
+                if cell.character == ' ' || cell.character.is_control() {
                     continue;
                 }
 
