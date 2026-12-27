@@ -61,6 +61,11 @@ impl Frame {
         &self.pixels
     }
 
+    /// Mutable access to the tightly packed RGBA8 pixel storage.
+    pub fn pixels_mut(&mut self) -> &mut [u8] {
+        &mut self.pixels
+    }
+
     fn fill_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: [u8; 4]) {
         let x_end = x.saturating_add(width).min(self.width);
         let y_end = y.saturating_add(height).min(self.height);
