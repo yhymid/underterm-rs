@@ -128,9 +128,13 @@ pub(super) fn encode_paste(text: &str, modes: TerminalModes) -> Vec<u8> {
 }
 
 pub(super) fn encode_focus_event(focused: bool, modes: TerminalModes) -> Option<Vec<u8>> {
-    modes
-        .focus_reporting
-        .then(|| if focused { b"\x1b[I".to_vec() } else { b"\x1b[O".to_vec() })
+    modes.focus_reporting.then(|| {
+        if focused {
+            b"\x1b[I".to_vec()
+        } else {
+            b"\x1b[O".to_vec()
+        }
+    })
 }
 
 fn control_byte(character: char) -> Option<u8> {
@@ -177,10 +181,7 @@ mod tests {
             alt: false,
             control: true,
         };
-        assert_eq!(
-            encode_key(Key::Left, modifiers, modes()),
-            b"\x1b[1;6D"
-        );
+        assert_eq!(encode_key(Key::Left, modifiers, modes()), b"\x1b[1;6D");
     }
 
     #[test]
@@ -188,10 +189,7 @@ mod tests {
         assert_eq!(encode_paste("hello", modes()), b"hello");
         let mut bracketed = modes();
         bracketed.bracketed_paste = true;
-        assert_eq!(
-            encode_paste("hello", bracketed),
-            b"\x1b[200~hello\x1b[201~"
-        );
+        assert_eq!(encode_paste("hello", bracketed), b"\x1b[200~hello\x1b[201~");
     }
 
     #[test]
