@@ -145,7 +145,7 @@ mod tests {
         let mut frame = Frame::new(1, 1).unwrap();
         // Frame is intentionally opaque to callers; render a pixel through the
         // public RGBA data path by using the test-only constructor helper below.
-        frame.pixels_mut_for_test().copy_from_slice(&[0x12, 0x34, 0x56, 0x78]);
+        frame.pixels_mut().copy_from_slice(&[0x12, 0x34, 0x56, 0x78]);
         frame
     }
 
