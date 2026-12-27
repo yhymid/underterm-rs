@@ -3,6 +3,8 @@
 //! The renderer owns no window-system resources. It produces an RGBA frame
 //! which a Wayland/X11 backend can copy into its native shared-memory buffer.
 
+use std::collections::HashMap;
+
 use fontdue::{Font, FontSettings};
 use underterm_core::{Color, Screen};
 
@@ -97,6 +99,7 @@ pub struct Renderer {
     baseline: i32,
     default_foreground: [u8; 3],
     default_background: [u8; 3],
+    glyph_cache: HashMap<char, (fontdue::Metrics, Vec<u8>)>,
 }
 
 impl Renderer {
@@ -127,6 +130,7 @@ impl Renderer {
             baseline,
             default_foreground: [230, 230, 230],
             default_background: [16, 16, 16],
+            glyph_cache: HashMap::new(),
         })
     }
 
@@ -141,7 +145,7 @@ impl Renderer {
     }
 
     /// Render the visible screen into a newly allocated RGBA frame.
-    pub fn render(&self, screen: &Screen) -> Result<Frame, RendererError> {
+    pub fn render(&mut self, screen: &Screen) -> Result<Frame, RendererError> {
         let Some(width) = screen.columns().checked_mul(self.cell_width) else {
             return Err(RendererError::InvalidDimensions);
         };
@@ -170,6 +174,10 @@ impl Renderer {
                 };
                 let x = column * self.cell_width;
                 let y = row * self.cell_height;
+                if cell.continuation {
+                    continue;
+                }
+
                 let background = self.resolve_color(cell.background, false);
                 let foreground = self.resolve_color(cell.foreground, true);
 
