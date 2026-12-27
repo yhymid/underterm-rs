@@ -429,7 +429,7 @@ impl Perform for Dispatcher<'_> {
                 } else {
                     self.screen.erase_display(mode);
                 }
-            },
+            }
             'K' => self.screen.erase_line(Self::parameter(params, 0, 0)),
             '@' => self.screen.insert_chars(first),
             'P' => self.screen.delete_chars(first),
