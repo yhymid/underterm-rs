@@ -371,7 +371,6 @@ mod tests {
         assert_eq!(screen.cell(2, 1).unwrap().character, 'X');
     }
 
-
     #[test]
     fn osc8_hyperlinks_are_attached_to_cells_and_can_be_closed() {
         let mut parser = TerminalParser::new();
