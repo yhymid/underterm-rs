@@ -100,6 +100,13 @@ impl Screen {
         self.set_cursor(self.saved_cursor.column, self.saved_cursor.row);
     }
 
+    fn blank_cell(&self) -> Cell {
+        Cell {
+            background: self.background,
+            ..Cell::default()
+        }
+    }
+
     pub fn erase_line(&mut self, mode: u16) {
         let start = self.cursor.row * self.columns;
         let (from, to) = match mode {
@@ -107,19 +114,19 @@ impl Screen {
             2 => (start, start + self.columns),
             _ => (start + self.cursor.column, start + self.columns),
         };
-        self.cells[from..to].fill(Cell::default());
+        self.cells[from..to].fill(self.blank_cell());
     }
 
     pub fn erase_display(&mut self, mode: u16) {
         match mode {
             1 => {
                 let end = self.cursor.row * self.columns + self.cursor.column + 1;
-                self.cells[..end].fill(Cell::default());
+                self.cells[..end].fill(self.blank_cell());
             }
-            2 | 3 => self.cells.fill(Cell::default()),
+            2 | 3 => self.cells.fill(self.blank_cell()),
             _ => {
                 let start = self.cursor.row * self.columns + self.cursor.column;
-                self.cells[start..].fill(Cell::default());
+                self.cells[start..].fill(self.blank_cell());
             }
         }
     }
@@ -180,7 +187,7 @@ impl Screen {
         let start = self.scroll_top * width;
         let end = (self.scroll_bottom + 1) * width;
         self.cells.copy_within(start + count * width..end, start);
-        self.cells[end - count * width..end].fill(Cell::default());
+        self.cells[end - count * width..end].fill(self.blank_cell());
     }
 
     pub fn scroll_region_down(&mut self, count: usize) {
@@ -194,7 +201,7 @@ impl Screen {
         let end = (self.scroll_bottom + 1) * width;
         self.cells
             .copy_within(start..end - count * width, start + count * width);
-        self.cells[start..start + count * width].fill(Cell::default());
+        self.cells[start..start + count * width].fill(self.blank_cell());
     }
 
     pub fn insert_lines(&mut self, count: usize) {
@@ -223,7 +230,7 @@ impl Screen {
         let start = self.cursor.row * self.columns + self.cursor.column;
         let end = (self.cursor.row + 1) * self.columns;
         self.cells.copy_within(start..end - count, start + count);
-        self.cells[start..start + count].fill(Cell::default());
+        self.cells[start..start + count].fill(self.blank_cell());
         self.wrap_pending = false;
     }
 
@@ -235,14 +242,14 @@ impl Screen {
         let start = self.cursor.row * self.columns + self.cursor.column;
         let end = (self.cursor.row + 1) * self.columns;
         self.cells.copy_within(start + count..end, start);
-        self.cells[end - count..end].fill(Cell::default());
+        self.cells[end - count..end].fill(self.blank_cell());
         self.wrap_pending = false;
     }
 
     pub fn erase_chars(&mut self, count: usize) {
         let count = count.min(self.columns - self.cursor.column);
         let start = self.cursor.row * self.columns + self.cursor.column;
-        self.cells[start..start + count].fill(Cell::default());
+        self.cells[start..start + count].fill(self.blank_cell());
         self.wrap_pending = false;
     }
 
@@ -333,14 +340,14 @@ impl Screen {
             while leading > 0 && self.cells[row * self.columns + leading].continuation {
                 leading -= 1;
             }
-            self.cells[row * self.columns + leading] = Cell::default();
+            self.cells[row * self.columns + leading] = self.blank_cell();
             for cell_column in leading + 1..=column {
-                self.cells[row * self.columns + cell_column] = Cell::default();
+                self.cells[row * self.columns + cell_column] = self.blank_cell();
             }
         } else {
             let width = usize::from(self.cells[index].width.max(1));
             let end = (column + width).min(self.columns);
-            self.cells[index..row * self.columns + end].fill(Cell::default());
+            self.cells[index..row * self.columns + end].fill(self.blank_cell());
         }
     }
 
