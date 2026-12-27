@@ -29,6 +29,8 @@ pub struct Screen {
     attributes: Attributes,
     saved_cursor: Cursor,
     wrap_pending: bool,
+    scroll_top: usize,
+    scroll_bottom: usize,
 }
 
 impl Screen {
@@ -52,6 +54,8 @@ impl Screen {
             attributes: Attributes::empty(),
             saved_cursor: Cursor::default(),
             wrap_pending: false,
+            scroll_top: 0,
+            scroll_bottom: rows - 1,
         })
     }
 
@@ -149,12 +153,88 @@ impl Screen {
     }
 
     pub fn line_feed(&mut self) {
-        if self.cursor.row + 1 < self.rows {
+        if self.cursor.row == self.scroll_bottom {
+            self.scroll_region_up(1);
+        } else if self.cursor.row + 1 < self.rows {
             self.cursor.row += 1;
-        } else {
-            self.scroll_up(1);
-            self.cursor.row = self.rows - 1;
         }
+    }
+
+    /// Set the inclusive vertical scrolling region. Invalid or inverted
+    /// regions are ignored; a valid region homes the cursor to its origin.
+    pub fn set_scroll_region(&mut self, top: usize, bottom: usize) {
+        if top < bottom && bottom < self.rows {
+            self.scroll_top = top;
+            self.scroll_bottom = bottom;
+            self.set_cursor(0, 0);
+        }
+    }
+
+    pub fn scroll_region_up(&mut self, count: usize) {
+        let height = self.scroll_bottom - self.scroll_top + 1;
+        let count = count.min(height);
+        if count == 0 {
+            return;
+        }
+        let width = self.columns;
+        let start = self.scroll_top * width;
+        let end = (self.scroll_bottom + 1) * width;
+        self.cells.copy_within(start + count * width..end, start);
+        self.cells[end - count * width..end].fill(Cell::default());
+    }
+
+    pub fn scroll_region_down(&mut self, count: usize) {
+        let height = self.scroll_bottom - self.scroll_top + 1;
+        let count = count.min(height);
+        if count == 0 {
+            return;
+        }
+        let width = self.columns;
+        let start = self.scroll_top * width;
+        let end = (self.scroll_bottom + 1) * width;
+        self.cells.copy_within(start..end - count * width, start + count * width);
+        self.cells[start..start + count * width].fill(Cell::default());
+    }
+
+    pub fn insert_lines(&mut self, count: usize) {
+        if (self.scroll_top..=self.scroll_bottom).contains(&self.cursor.row) {
+            let old_bottom = self.scroll_bottom;
+            self.scroll_bottom = old_bottom;
+            self.scroll_region_down(count);
+        }
+    }
+
+    pub fn delete_lines(&mut self, count: usize) {
+        if (self.scroll_top..=self.scroll_bottom).contains(&self.cursor.row) {
+            self.scroll_region_up(count);
+        }
+    }
+
+    pub fn insert_chars(&mut self, count: usize) {
+        let count = count.min(self.columns - self.cursor.column);
+        if count == 0 { return; }
+        let start = self.cursor.row * self.columns + self.cursor.column;
+        let end = (self.cursor.row + 1) * self.columns;
+        self.cells.copy_within(start..end - count, start + count);
+        self.cells[start..start + count].fill(Cell::default());
+        self.wrap_pending = false;
+    }
+
+    pub fn delete_chars(&mut self, count: usize) {
+        let count = count.min(self.columns - self.cursor.column);
+        if count == 0 { return; }
+        let start = self.cursor.row * self.columns + self.cursor.column;
+        let end = (self.cursor.row + 1) * self.columns;
+        self.cells.copy_within(start + count..end, start);
+        self.cells[end - count..end].fill(Cell::default());
+        self.wrap_pending = false;
+    }
+
+    pub fn erase_chars(&mut self, count: usize) {
+        let count = count.min(self.columns - self.cursor.column);
+        let start = self.cursor.row * self.columns + self.cursor.column;
+        self.cells[start..start + count].fill(Cell::default());
+        self.wrap_pending = false;
     }
 
     /// Write one Unicode scalar value into the grid.
@@ -257,6 +337,8 @@ impl Screen {
 
     pub fn clear(&mut self) {
         self.cells.fill(Cell::default());
+        self.scroll_top = 0;
+        self.scroll_bottom = self.rows - 1;
         self.cursor = Cursor::default();
         self.wrap_pending = false;
         self.reset_rendition();
@@ -297,6 +379,8 @@ impl Screen {
 
         self.columns = columns;
         self.rows = rows;
+        self.scroll_top = 0;
+        self.scroll_bottom = rows - 1;
         self.cells = resized;
         self.set_cursor(self.cursor.column, self.cursor.row);
         Ok(())
@@ -367,6 +451,40 @@ mod tests {
         assert_eq!(screen.cell(0, 0).unwrap().character, ' ');
         assert_eq!(screen.cell(1, 0).unwrap().character, 'X');
         assert!(!screen.cell(1, 0).unwrap().continuation);
+    }
+
+    #[test]
+    fn line_feed_scrolls_only_inside_configured_region() {
+        let mut screen = Screen::new(3, 4).unwrap();
+        for ch in ['A', 'B', 'C', 'D'] {
+            screen.put_char(ch);
+            screen.line_feed();
+            screen.carriage_return();
+        }
+        screen.set_scroll_region(1, 2);
+        screen.set_cursor(0, 2);
+        screen.line_feed();
+
+        assert_eq!(screen.cell(0, 0).unwrap().character, 'A');
+        assert_eq!(screen.cell(0, 1).unwrap().character, 'C');
+        assert_eq!(screen.cell(0, 2).unwrap().character, ' ');
+        assert_eq!(screen.cell(0, 3).unwrap().character, 'D');
+    }
+
+    #[test]
+    fn character_insert_delete_and_erase_are_bounded_to_row() {
+        let mut screen = Screen::new(5, 2).unwrap();
+        for ch in ['A', 'B', 'C', 'D', 'E'] { screen.put_char(ch); }
+        screen.set_cursor(1, 0);
+        screen.insert_chars(2);
+        assert_eq!(screen.cell(1, 0).unwrap().character, ' ');
+        assert_eq!(screen.cell(3, 0).unwrap().character, 'B');
+        screen.delete_chars(1);
+        assert_eq!(screen.cell(1, 0).unwrap().character, 'B');
+        screen.erase_chars(2);
+        assert_eq!(screen.cell(1, 0).unwrap().character, ' ');
+        assert_eq!(screen.cell(2, 0).unwrap().character, ' ');
+        assert_eq!(screen.cell(0, 1).unwrap().character, ' ');
     }
 
     #[test]
