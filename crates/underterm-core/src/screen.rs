@@ -164,6 +164,7 @@ impl Screen {
             1 => {
                 let end = self.cursor.row * self.columns + self.cursor.column + 1;
                 self.cells[..end].fill(blank);
+                self.normalize_row_glyphs(self.cursor.row);
             }
             2 => self.cells.fill(blank),
             3 => {}
@@ -500,6 +501,9 @@ impl Screen {
         self.scroll_bottom = rows - 1;
         self.cells = resized;
         self.set_cursor(self.cursor.column, self.cursor.row);
+        for row in 0..self.rows {
+            self.normalize_row_glyphs(row);
+        }
         Ok(())
     }
 }
