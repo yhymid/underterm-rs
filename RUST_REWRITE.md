@@ -45,7 +45,7 @@ Implemented so far:
 - `underterm-session`: PTY creation, child process lifecycle, terminal environment and resize/input/output APIs.
 - `underterm-terminal`: primary/alternate screen orchestration, automatic DEC 47/1047/1049 switching, origin/cursor/wrap modes, application cursor, bracketed paste, focus/mouse mode state, xterm key/paste/focus/mouse encoding and bounded scrollback capture with soft-wrap metadata.
 - `underterm-renderer`: fontdue-backed CPU RGBA renderer, indexed/true-colour palette, bounded glyph cache and common text rendition attributes. Exposes reusable RGBA frame storage for platform backends.
-- `underterm-wayland`: safe shared-memory frame preparation, checked stride and `wl_shm` pool-size bounds, native-endian ARGB8888/XRGB8888 conversion with required alpha premultiplication, and bounded rectangular damage updates. This is not yet a Wayland protocol client or window backend.
+- `underterm-wayland`: safe shared-memory frame preparation, checked stride and `wl_shm` pool-size bounds, native-endian ARGB8888/XRGB8888 conversion with required alpha premultiplication, bounded rectangular damage updates, and a protocol-independent buffer ownership state machine (`Available` → `Rendering` → `InFlight` → `Available`) with cancellation and invalid-transition checks. This is not yet a Wayland protocol client or window backend.
 - GitHub Actions checks formatting, tests and Clippy on `master` (all current Rust workspace tests pass).
 
 Still missing before this can be called a terminal emulator:
