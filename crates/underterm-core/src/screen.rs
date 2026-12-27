@@ -77,6 +77,15 @@ impl Screen {
     }
 
     #[must_use]
+    pub fn will_wrap(&self, character: char) -> bool {
+        if !self.wraparound || character.is_control() {
+            return false;
+        }
+        let width = UnicodeWidthChar::width(character).unwrap_or(1).max(1).min(self.columns);
+        self.wrap_pending || self.cursor.column + width > self.columns
+    }
+
+    #[must_use]
     pub fn row_cells(&self, row: usize) -> Option<&[Cell]> {
         if row >= self.rows {
             return None;
