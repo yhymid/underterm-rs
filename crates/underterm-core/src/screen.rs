@@ -28,6 +28,7 @@ pub struct Screen {
     background: Color,
     attributes: Attributes,
     saved_cursor: Cursor,
+    wrap_pending: bool,
 }
 
 impl Screen {
@@ -50,6 +51,7 @@ impl Screen {
             background: Color::Default,
             attributes: Attributes::empty(),
             saved_cursor: Cursor::default(),
+            wrap_pending: false,
         })
     }
 
@@ -133,14 +135,17 @@ impl Screen {
     pub fn set_cursor(&mut self, column: usize, row: usize) {
         self.cursor.column = column.min(self.columns - 1);
         self.cursor.row = row.min(self.rows - 1);
+        self.wrap_pending = false;
     }
 
     pub fn carriage_return(&mut self) {
         self.cursor.column = 0;
+        self.wrap_pending = false;
     }
 
     pub fn backspace(&mut self) {
         self.cursor.column = self.cursor.column.saturating_sub(1);
+        self.wrap_pending = false;
     }
 
     pub fn line_feed(&mut self) {
@@ -154,12 +159,13 @@ impl Screen {
 
     /// Write one Unicode scalar value into the grid.
     ///
-    /// Character width is determined using Unicode's terminal-width tables.
-    /// Combining-mark composition and terminal-specific grapheme behaviour
-    /// are intentionally left for the parser/rendering milestones.
+    /// The right margin uses DEC-style delayed wrapping: writing the last
+    /// column leaves the cursor there and marks wrap pending. The next
+    /// printable character performs the line wrap.
     pub fn put_char(&mut self, character: char) {
         match character {
             '\n' => {
+                self.wrap_pending = false;
                 self.line_feed();
                 return;
             }
@@ -172,6 +178,7 @@ impl Screen {
                 return;
             }
             '\t' => {
+                self.wrap_pending = false;
                 let next_tab = ((self.cursor.column / 8) + 1) * 8;
                 self.cursor.column = next_tab.min(self.columns - 1);
                 return;
@@ -183,13 +190,19 @@ impl Screen {
         let width = UnicodeWidthChar::width(character).unwrap_or(1).max(1);
         let width = width.min(self.columns);
 
-        if self.cursor.column + width > self.columns {
+        if self.wrap_pending || self.cursor.column + width > self.columns {
             if self.wraparound {
                 self.cursor.column = 0;
                 self.line_feed();
             } else {
                 self.cursor.column = self.columns - width;
             }
+            self.wrap_pending = false;
+        }
+
+        self.clear_glyph_at(self.cursor.column, self.cursor.row);
+        for offset in 1..width {
+            self.clear_glyph_at(self.cursor.column + offset, self.cursor.row);
         }
 
         let index = self.cursor.row * self.columns + self.cursor.column;
@@ -211,20 +224,41 @@ impl Screen {
             };
         }
 
-        self.cursor.column += width;
-        if self.cursor.column >= self.columns {
-            if self.wraparound {
-                self.cursor.column = 0;
-                self.line_feed();
-            } else {
-                self.cursor.column = self.columns - 1;
+        let last_column = self.cursor.column + width >= self.columns;
+        if last_column {
+            self.cursor.column = self.columns - 1;
+            self.wrap_pending = self.wraparound;
+        } else {
+            self.cursor.column += width;
+        }
+    }
+
+    fn clear_glyph_at(&mut self, column: usize, row: usize) {
+        if column >= self.columns || row >= self.rows {
+            return;
+        }
+
+        let index = row * self.columns + column;
+        if self.cells[index].continuation {
+            let mut leading = column;
+            while leading > 0 && self.cells[row * self.columns + leading].continuation {
+                leading -= 1;
             }
+            self.cells[row * self.columns + leading] = Cell::default();
+            for cell_column in leading + 1..=column {
+                self.cells[row * self.columns + cell_column] = Cell::default();
+            }
+        } else {
+            let width = usize::from(self.cells[index].width.max(1));
+            let end = (column + width).min(self.columns);
+            self.cells[index..row * self.columns + end].fill(Cell::default());
         }
     }
 
     pub fn clear(&mut self) {
         self.cells.fill(Cell::default());
         self.cursor = Cursor::default();
+        self.wrap_pending = false;
         self.reset_rendition();
     }
 
@@ -306,6 +340,33 @@ mod tests {
         assert_eq!(screen.cell(0, 0).unwrap().width, 2);
         assert!(screen.cell(1, 0).unwrap().continuation);
         assert_eq!(screen.cursor().column, 2);
+    }
+
+    #[test]
+    fn right_margin_wrap_is_delayed_until_next_printable_character() {
+        let mut screen = Screen::new(3, 2).unwrap();
+        screen.put_char('A');
+        screen.put_char('B');
+        screen.put_char('C');
+
+        assert_eq!(screen.cursor(), Cursor { column: 2, row: 0 });
+        assert_eq!(screen.cell(2, 0).unwrap().character, 'C');
+
+        screen.put_char('D');
+        assert_eq!(screen.cell(0, 1).unwrap().character, 'D');
+        assert_eq!(screen.cursor(), Cursor { column: 1, row: 1 });
+    }
+
+    #[test]
+    fn overwriting_wide_character_continuation_clears_leading_cell() {
+        let mut screen = Screen::new(4, 1).unwrap();
+        screen.put_char('界');
+        screen.set_cursor(1, 0);
+        screen.put_char('X');
+
+        assert_eq!(screen.cell(0, 0).unwrap().character, ' ');
+        assert_eq!(screen.cell(1, 0).unwrap().character, 'X');
+        assert!(!screen.cell(1, 0).unwrap().continuation);
     }
 
     #[test]
