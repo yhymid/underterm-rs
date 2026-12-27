@@ -213,7 +213,7 @@ impl Perform for Dispatcher<'_> {
         match byte {
             b'\x08' => self.screen.backspace(),
             b'\x09' => self.screen.put_char('\t'),
-            b'\x0a' | b'\x0b' | b'\x0c' => self.screen.line_feed(),
+            b'\x0a' | b'\x0b' | b'\x0c' => self.line_feed(),
             b'\x0d' => self.screen.carriage_return(),
             _ => {}
         }
