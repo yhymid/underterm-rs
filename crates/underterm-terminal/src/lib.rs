@@ -9,7 +9,7 @@ use underterm_parser::{ModeChange, TerminalParser};
 use underterm_scrollback::{HistoryRow, Scrollback};
 
 mod input;
-pub use input::{Key, KeyModifiers};
+pub use input::{Key, KeyModifiers, MouseButton, MouseEvent, WheelDirection};
 
 /// Mouse tracking protocol currently selected by the application.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -209,6 +209,12 @@ impl Terminal {
     #[must_use]
     pub fn encode_focus_event(&self, focused: bool) -> Option<Vec<u8>> {
         input::encode_focus_event(focused, self.modes)
+    }
+
+    /// Encode a mouse event if the active mouse tracking mode requests it.
+    #[must_use]
+    pub fn encode_mouse_event(&self, event: MouseEvent) -> Option<Vec<u8>> {
+        input::encode_mouse_event(event, self.modes)
     }
 
     #[must_use]
