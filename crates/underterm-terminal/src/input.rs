@@ -455,7 +455,12 @@ mod tests {
         mouse.mouse_tracking = MouseTracking::ButtonMotion;
         assert_eq!(
             encode_mouse_event(
-                MouseEvent::Motion { button: None, x: 0, y: 0, modifiers: KeyModifiers::default() },
+                MouseEvent::Motion {
+                    button: None,
+                    x: 0,
+                    y: 0,
+                    modifiers: KeyModifiers::default()
+                },
                 mouse
             ),
             None
