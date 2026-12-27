@@ -1,0 +1,222 @@
+//! Incremental VT parser backed by the well-tested `vte` state machine.
+//!
+//! The parser consumes arbitrary byte chunks, including chunks that split an
+//! escape sequence or UTF-8 character. It intentionally dispatches into the
+//! platform-independent screen model.
+
+use underterm_core::{Attributes, Color, Screen};
+use vte::{Params, Perform};
+
+/// Stateful parser. Keep one instance per terminal session.
+#[derive(Debug, Default)]
+pub struct TerminalParser {
+    parser: vte::Parser,
+    saved_cursor: Option<(usize, usize)>,
+}
+
+impl TerminalParser {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Feed bytes received from a PTY or another terminal byte stream.
+    pub fn advance(&mut self, screen: &mut Screen, bytes: &[u8]) {
+        let mut performer = Dispatcher {
+            screen,
+            saved_cursor: &mut self.saved_cursor,
+        };
+        for byte in bytes {
+            self.parser.advance(&mut performer, *byte);
+        }
+    }
+
+    /// Feed a UTF-8 string, useful for tests and text-oriented callers.
+    pub fn advance_str(&mut self, screen: &mut Screen, text: &str) {
+        self.advance(screen, text.as_bytes());
+    }
+}
+
+struct Dispatcher<'a> {
+    screen: &'a mut Screen,
+    saved_cursor: &'a mut Option<(usize, usize)>,
+}
+
+impl Dispatcher<'_> {
+    fn parameter(params: &Params, index: usize, default: u16) -> u16 {
+        params.iter().nth(index).and_then(|values| values.first()).copied().unwrap_or(default)
+    }
+
+    fn sgr(&mut self, params: &Params) {
+        let values: Vec<u16> = params.iter().map(|group| group.first().copied().unwrap_or(0)).collect();
+        let values = if values.is_empty() { vec![0] } else { values };
+        let mut foreground = Color::Default;
+        let mut background = Color::Default;
+        let mut attributes = Attributes::empty();
+        let mut index = 0;
+
+        // SGR state is cumulative, so start from the current rendition by
+        // inspecting a dedicated state in future milestones. For now each SGR
+        // sequence is applied from the terminal default.
+        while index < values.len() {
+            match values[index] {
+                0 => {
+                    foreground = Color::Default;
+                    background = Color::Default;
+                    attributes = Attributes::empty();
+                }
+                1 => attributes.insert(Attributes::BOLD),
+                2 => attributes.insert(Attributes::FAINT),
+                3 => attributes.insert(Attributes::ITALIC),
+                4 => attributes.insert(Attributes::UNDERLINE),
+                5 | 6 => attributes.insert(Attributes::BLINK),
+                7 => attributes.insert(Attributes::INVERSE),
+                8 => attributes.insert(Attributes::HIDDEN),
+                9 => attributes.insert(Attributes::STRIKETHROUGH),
+                22 => { attributes.remove(Attributes::BOLD); attributes.remove(Attributes::FAINT); }
+                23 => attributes.remove(Attributes::ITALIC),
+                24 => attributes.remove(Attributes::UNDERLINE),
+                25 => attributes.remove(Attributes::BLINK),
+                27 => attributes.remove(Attributes::INVERSE),
+                28 => attributes.remove(Attributes::HIDDEN),
+                29 => attributes.remove(Attributes::STRIKETHROUGH),
+                30..=37 => foreground = Color::Indexed((values[index] - 30) as u8),
+                39 => foreground = Color::Default,
+                40..=47 => background = Color::Indexed((values[index] - 40) as u8),
+                49 => background = Color::Default,
+                90..=97 => foreground = Color::Indexed((values[index] - 90 + 8) as u8),
+                100..=107 => background = Color::Indexed((values[index] - 100 + 8) as u8),
+                38 | 48 if index + 2 < values.len() && values[index + 1] == 5 => {
+                    let color = Color::Indexed(values[index + 2].min(255) as u8);
+                    if values[index] == 38 { foreground = color; } else { background = color; }
+                    index += 2;
+                }
+                38 | 48 if index + 4 < values.len() && values[index + 1] == 2 => {
+                    let color = Color::Rgb {
+                        r: values[index + 2].min(255) as u8,
+                        g: values[index + 3].min(255) as u8,
+                        b: values[index + 4].min(255) as u8,
+                    };
+                    if values[index] == 38 { foreground = color; } else { background = color; }
+                    index += 4;
+                }
+                _ => {}
+            }
+            index += 1;
+        }
+
+        self.screen.set_foreground(foreground);
+        self.screen.set_background(background);
+        self.screen.set_attributes(attributes);
+    }
+}
+
+impl Perform for Dispatcher<'_> {
+    fn print(&mut self, character: char) {
+        self.screen.put_char(character);
+    }
+
+    fn execute(&mut self, byte: u8) {
+        match byte {
+            b'\x08' => self.screen.backspace(),
+            b'\x09' => self.screen.put_char('\t'),
+            b'\x0a' | b'\x0b' | b'\x0c' => self.screen.line_feed(),
+            b'\x0d' => self.screen.carriage_return(),
+            _ => {}
+        }
+    }
+
+    fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: u8) {
+        if ignore || !intermediates.is_empty() {
+            return;
+        }
+
+        let first = Self::parameter(params, 0, 1).max(1) as usize;
+        let cursor = self.screen.cursor();
+
+        match action {
+            b'A' => self.screen.set_cursor(cursor.column, cursor.row.saturating_sub(first)),
+            b'B' => self.screen.set_cursor(cursor.column, cursor.row.saturating_add(first)),
+            b'C' => self.screen.set_cursor(cursor.column.saturating_add(first), cursor.row),
+            b'D' => self.screen.set_cursor(cursor.column.saturating_sub(first), cursor.row),
+            b'E' => self.screen.set_cursor(0, cursor.row.saturating_add(first)),
+            b'F' => self.screen.set_cursor(0, cursor.row.saturating_sub(first)),
+            b'G' => self.screen.set_cursor(first.saturating_sub(1), cursor.row),
+            b'd' => self.screen.set_cursor(cursor.column, first.saturating_sub(1)),
+            b'H' | b'f' => {
+                let row = Self::parameter(params, 0, 1).max(1) as usize - 1;
+                let column = Self::parameter(params, 1, 1).max(1) as usize - 1;
+                self.screen.set_cursor(column, row);
+            }
+            b'J' => self.screen.erase_display(Self::parameter(params, 0, 0)),
+            b'K' => self.screen.erase_line(Self::parameter(params, 0, 0)),
+            b'm' => self.sgr(params),
+            b's' => {
+                let position = self.screen.cursor();
+                *self.saved_cursor = Some((position.column, position.row));
+                self.screen.save_cursor();
+            }
+            b'u' => {
+                if let Some((column, row)) = *self.saved_cursor {
+                    self.screen.set_cursor(column, row);
+                } else {
+                    self.screen.restore_cursor();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn osc_dispatch(&mut self, _params: &[&[u8]], _bell_terminated: bool) {
+        // OSC 8 links, OSC 52 clipboard and OSC 133 prompt marks are handled
+        // by dedicated protocol subsystems in later milestones.
+    }
+
+    fn hook(&mut self, _params: &Params, _intermediates: &[u8], _ignore: bool, _action: u8) {}
+    fn put(&mut self, _byte: u8) {}
+    fn unhook(&mut self) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_plain_text_and_control_characters() {
+        let mut parser = TerminalParser::new();
+        let mut screen = Screen::new(8, 2).unwrap();
+        parser.advance_str(&mut screen, "hello\rX");
+        assert_eq!(screen.cell(0, 0).unwrap().character, 'X');
+        assert_eq!(screen.cell(1, 0).unwrap().character, 'e');
+        assert_eq!(screen.cell(4, 0).unwrap().character, 'o');
+    }
+
+    #[test]
+    fn parses_cursor_position_and_erase_line() {
+        let mut parser = TerminalParser::new();
+        let mut screen = Screen::new(8, 2).unwrap();
+        parser.advance_str(&mut screen, "abcdef\x1b[3;2H\x1b[K");
+        assert_eq!(screen.cell(0, 0).unwrap().character, 'a');
+        assert_eq!(screen.cell(1, 0).unwrap().character, 'b');
+        assert_eq!(screen.cell(1, 2), None);
+        assert_eq!(screen.cell(1, 1).unwrap().character, ' ');
+    }
+
+    #[test]
+    fn parses_sgr_true_colour() {
+        let mut parser = TerminalParser::new();
+        let mut screen = Screen::new(8, 2).unwrap();
+        parser.advance_str(&mut screen, "\x1b[38;2;12;34;56mR");
+        assert_eq!(screen.cell(0, 0).unwrap().foreground, Color::Rgb { r: 12, g: 34, b: 56 });
+    }
+
+    #[test]
+    fn escape_sequences_can_be_split_across_chunks() {
+        let mut parser = TerminalParser::new();
+        let mut screen = Screen::new(8, 2).unwrap();
+        parser.advance(&mut screen, b"\x1b[");
+        parser.advance(&mut screen, b"2;3H");
+        parser.advance_str(&mut screen, "X");
+        assert_eq!(screen.cell(2, 1).unwrap().character, 'X');
+    }
+}
