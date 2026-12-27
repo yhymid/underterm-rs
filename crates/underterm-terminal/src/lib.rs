@@ -26,6 +26,7 @@ pub enum MouseTracking {
 pub struct TerminalModes {
     pub application_cursor_keys: bool,
     pub wraparound: bool,
+    pub origin_mode: bool,
     pub cursor_visible: bool,
     pub bracketed_paste: bool,
     pub focus_reporting: bool,
@@ -38,6 +39,7 @@ impl Default for TerminalModes {
         Self {
             application_cursor_keys: false,
             wraparound: true,
+            origin_mode: false,
             cursor_visible: true,
             bracketed_paste: false,
             focus_reporting: false,
@@ -103,6 +105,7 @@ impl Terminal {
     fn apply_mode_change(&mut self, change: ModeChange) {
         match change.mode {
             1 => self.modes.application_cursor_keys = change.enabled,
+            6 => self.modes.origin_mode = change.enabled,
             7 => {
                 self.modes.wraparound = change.enabled;
                 self.primary.set_wraparound(change.enabled);
