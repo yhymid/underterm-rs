@@ -8,16 +8,30 @@ use underterm_core::{Attributes, Color, Screen};
 use vte::{Params, Perform};
 
 /// Stateful parser. Keep one instance per terminal session.
-#[derive(Debug, Default)]
 pub struct TerminalParser {
     parser: vte::Parser,
     saved_cursor: Option<(usize, usize)>,
+    foreground: Color,
+    background: Color,
+    attributes: Attributes,
+}
+
+impl Default for TerminalParser {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl TerminalParser {
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            parser: vte::Parser::new(),
+            saved_cursor: None,
+            foreground: Color::Default,
+            background: Color::Default,
+            attributes: Attributes::empty(),
+        }
     }
 
     /// Feed bytes received from a PTY or another terminal byte stream.
@@ -25,6 +39,9 @@ impl TerminalParser {
         let mut performer = Dispatcher {
             screen,
             saved_cursor: &mut self.saved_cursor,
+            foreground: &mut self.foreground,
+            background: &mut self.background,
+            attributes: &mut self.attributes,
         };
         for byte in bytes {
             self.parser.advance(&mut performer, *byte);
@@ -40,6 +57,9 @@ impl TerminalParser {
 struct Dispatcher<'a> {
     screen: &'a mut Screen,
     saved_cursor: &'a mut Option<(usize, usize)>,
+    foreground: &'a mut Color,
+    background: &'a mut Color,
+    attributes: &'a mut Attributes,
 }
 
 impl Dispatcher<'_> {
@@ -50,14 +70,12 @@ impl Dispatcher<'_> {
     fn sgr(&mut self, params: &Params) {
         let values: Vec<u16> = params.iter().map(|group| group.first().copied().unwrap_or(0)).collect();
         let values = if values.is_empty() { vec![0] } else { values };
-        let mut foreground = Color::Default;
-        let mut background = Color::Default;
-        let mut attributes = Attributes::empty();
+        let mut foreground = *self.foreground;
+        let mut background = *self.background;
+        let mut attributes = *self.attributes;
         let mut index = 0;
 
-        // SGR state is cumulative, so start from the current rendition by
-        // inspecting a dedicated state in future milestones. For now each SGR
-        // sequence is applied from the terminal default.
+        // SGR attributes are cumulative until explicitly reset.
         while index < values.len() {
             match values[index] {
                 0 => {
@@ -105,6 +123,9 @@ impl Dispatcher<'_> {
             index += 1;
         }
 
+        *self.foreground = foreground;
+        *self.background = background;
+        *self.attributes = attributes;
         self.screen.set_foreground(foreground);
         self.screen.set_background(background);
         self.screen.set_attributes(attributes);
@@ -126,7 +147,7 @@ impl Perform for Dispatcher<'_> {
         }
     }
 
-    fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: u8) {
+    fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: char) {
         if ignore || !intermediates.is_empty() {
             return;
         }
@@ -135,28 +156,28 @@ impl Perform for Dispatcher<'_> {
         let cursor = self.screen.cursor();
 
         match action {
-            b'A' => self.screen.set_cursor(cursor.column, cursor.row.saturating_sub(first)),
-            b'B' => self.screen.set_cursor(cursor.column, cursor.row.saturating_add(first)),
-            b'C' => self.screen.set_cursor(cursor.column.saturating_add(first), cursor.row),
-            b'D' => self.screen.set_cursor(cursor.column.saturating_sub(first), cursor.row),
-            b'E' => self.screen.set_cursor(0, cursor.row.saturating_add(first)),
-            b'F' => self.screen.set_cursor(0, cursor.row.saturating_sub(first)),
-            b'G' => self.screen.set_cursor(first.saturating_sub(1), cursor.row),
-            b'd' => self.screen.set_cursor(cursor.column, first.saturating_sub(1)),
-            b'H' | b'f' => {
+            'A' => self.screen.set_cursor(cursor.column, cursor.row.saturating_sub(first)),
+            'B' => self.screen.set_cursor(cursor.column, cursor.row.saturating_add(first)),
+            'C' => self.screen.set_cursor(cursor.column.saturating_add(first), cursor.row),
+            'D' => self.screen.set_cursor(cursor.column.saturating_sub(first), cursor.row),
+            'E' => self.screen.set_cursor(0, cursor.row.saturating_add(first)),
+            'F' => self.screen.set_cursor(0, cursor.row.saturating_sub(first)),
+            'G' => self.screen.set_cursor(first.saturating_sub(1), cursor.row),
+            'd' => self.screen.set_cursor(cursor.column, first.saturating_sub(1)),
+            'H' | 'f' => {
                 let row = Self::parameter(params, 0, 1).max(1) as usize - 1;
                 let column = Self::parameter(params, 1, 1).max(1) as usize - 1;
                 self.screen.set_cursor(column, row);
             }
-            b'J' => self.screen.erase_display(Self::parameter(params, 0, 0)),
-            b'K' => self.screen.erase_line(Self::parameter(params, 0, 0)),
-            b'm' => self.sgr(params),
-            b's' => {
+            'J' => self.screen.erase_display(Self::parameter(params, 0, 0)),
+            'K' => self.screen.erase_line(Self::parameter(params, 0, 0)),
+            'm' => self.sgr(params),
+            's' => {
                 let position = self.screen.cursor();
                 *self.saved_cursor = Some((position.column, position.row));
                 self.screen.save_cursor();
             }
-            b'u' => {
+            'u' => {
                 if let Some((column, row)) = *self.saved_cursor {
                     self.screen.set_cursor(column, row);
                 } else {
@@ -172,7 +193,7 @@ impl Perform for Dispatcher<'_> {
         // by dedicated protocol subsystems in later milestones.
     }
 
-    fn hook(&mut self, _params: &Params, _intermediates: &[u8], _ignore: bool, _action: u8) {}
+    fn hook(&mut self, _params: &Params, _intermediates: &[u8], _ignore: bool, _action: char) {}
     fn put(&mut self, _byte: u8) {}
     fn unhook(&mut self) {}
 }
@@ -208,6 +229,9 @@ mod tests {
         let mut screen = Screen::new(8, 2).unwrap();
         parser.advance_str(&mut screen, "\x1b[38;2;12;34;56mR");
         assert_eq!(screen.cell(0, 0).unwrap().foreground, Color::Rgb { r: 12, g: 34, b: 56 });
+        parser.advance_str(&mut screen, "\x1b[1mB");
+        assert_eq!(screen.cell(1, 0).unwrap().foreground, Color::Rgb { r: 12, g: 34, b: 56 });
+        assert!(screen.cell(1, 0).unwrap().attributes.contains(Attributes::BOLD));
     }
 
     #[test]
