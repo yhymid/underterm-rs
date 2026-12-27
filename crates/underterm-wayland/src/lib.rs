@@ -22,6 +22,7 @@ pub enum ShmBufferError {
     DimensionsTooLarge,
     AllocationFailed,
     FrameSizeMismatch,
+    RegionOutOfBounds,
 }
 
 impl std::fmt::Display for ShmBufferError {
@@ -35,6 +36,7 @@ impl std::fmt::Display for ShmBufferError {
             Self::FrameSizeMismatch => {
                 write!(formatter, "renderer frame dimensions do not match buffer")
             }
+            Self::RegionOutOfBounds => write!(formatter, "updated region exceeds frame bounds"),
         }
     }
 }
@@ -120,35 +122,61 @@ impl ShmBuffer {
         &self.bytes
     }
 
-    /// Convert a renderer RGBA frame into this buffer's Wayland pixel format.
+    /// Convert a complete renderer RGBA frame into this buffer's Wayland pixel format.
     pub fn update_from_frame(&mut self, frame: &Frame) -> Result<(), ShmBufferError> {
+        self.update_region_from_frame(frame, 0, 0, self.width, self.height)
+    }
+
+    /// Convert only a rectangular region, leaving all other pixels untouched.
+    ///
+    /// The frame must have the same dimensions as this buffer. This permits a
+    /// renderer with damage tracking to avoid rewriting unchanged pixels.
+    pub fn update_region_from_frame(
+        &mut self,
+        frame: &Frame,
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+    ) -> Result<(), ShmBufferError> {
         if frame.width() != self.width as usize || frame.height() != self.height as usize {
             return Err(ShmBufferError::FrameSizeMismatch);
         }
 
-        for (source, destination) in frame
-            .pixels()
-            .chunks_exact(4)
-            .zip(self.bytes.chunks_exact_mut(4))
-        {
-            let alpha = if self.format == ShmFormat::Argb8888 {
-                source[3]
-            } else {
-                255
-            };
-            // wl_shm ARGB8888 requires premultiplied colour channels. The
-            // renderer stores straight-alpha RGBA, so convert before packing.
-            let red = (u16::from(source[0]) * u16::from(alpha) + 127) / 255;
-            let green = (u16::from(source[1]) * u16::from(alpha) + 127) / 255;
-            let blue = (u16::from(source[2]) * u16::from(alpha) + 127) / 255;
-            // wl_shm uses native-endian 0xAARRGGBB / 0xXXRRGGBB words.
-            // Building the word and using to_ne_bytes handles both endian
-            // architectures without assuming the host's byte order.
-            let pixel = (u32::from(alpha) << 24)
-                | (u32::from(red) << 16)
-                | (u32::from(green) << 8)
-                | u32::from(blue);
-            destination.copy_from_slice(&pixel.to_ne_bytes());
+        let right = x.checked_add(width).ok_or(ShmBufferError::RegionOutOfBounds)?;
+        let bottom = y.checked_add(height).ok_or(ShmBufferError::RegionOutOfBounds)?;
+        if right > self.width || bottom > self.height {
+            return Err(ShmBufferError::RegionOutOfBounds);
+        }
+
+        let frame_width = frame.width();
+        for row in y as usize..bottom as usize {
+            let source_start = (row * frame_width + x as usize) * 4;
+            let destination_start = (row * self.width as usize + x as usize) * 4;
+            let byte_count = width as usize * 4;
+            let source_row = &frame.pixels()[source_start..source_start + byte_count];
+            let destination_row =
+                &mut self.bytes[destination_start..destination_start + byte_count];
+
+            for (source, destination) in source_row
+                .chunks_exact(4)
+                .zip(destination_row.chunks_exact_mut(4))
+            {
+                let alpha = if self.format == ShmFormat::Argb8888 {
+                    source[3]
+                } else {
+                    255
+                };
+                // wl_shm ARGB8888 requires premultiplied colour channels.
+                let red = (u16::from(source[0]) * u16::from(alpha) + 127) / 255;
+                let green = (u16::from(source[1]) * u16::from(alpha) + 127) / 255;
+                let blue = (u16::from(source[2]) * u16::from(alpha) + 127) / 255;
+                let pixel = (u32::from(alpha) << 24)
+                    | (u32::from(red) << 16)
+                    | (u32::from(green) << 8)
+                    | u32::from(blue);
+                destination.copy_from_slice(&pixel.to_ne_bytes());
+            }
         }
 
         Ok(())
@@ -204,6 +232,38 @@ mod tests {
         let mut buffer = ShmBuffer::new(1, 1, ShmFormat::Xrgb8888).unwrap();
         buffer.update_from_frame(&sample_frame()).unwrap();
         assert_eq!(buffer.bytes(), &0xff12_3456_u32.to_ne_bytes());
+    }
+
+    #[test]
+    fn updates_only_the_requested_region() {
+        let mut frame = Frame::new(2, 1).unwrap();
+        frame
+            .pixels_mut()
+            .copy_from_slice(&[255, 0, 0, 255, 0, 255, 0, 255]);
+        let mut buffer = ShmBuffer::new(2, 1, ShmFormat::Xrgb8888).unwrap();
+
+        buffer
+            .update_region_from_frame(&frame, 1, 0, 1, 1)
+            .unwrap();
+
+        assert_eq!(&buffer.bytes()[0..4], &[0, 0, 0, 0]);
+        assert_eq!(
+            &buffer.bytes()[4..8],
+            &0xff00_ff00_u32.to_ne_bytes()
+        );
+    }
+
+    #[test]
+    fn rejects_regions_outside_the_buffer() {
+        let frame = Frame::new(1, 1).unwrap();
+        let mut buffer = ShmBuffer::new(1, 1, ShmFormat::Argb8888).unwrap();
+
+        assert_eq!(
+            buffer
+                .update_region_from_frame(&frame, 1, 0, 1, 1)
+                .unwrap_err(),
+            ShmBufferError::RegionOutOfBounds
+        );
     }
 
     #[test]
