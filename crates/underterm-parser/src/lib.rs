@@ -266,12 +266,12 @@ mod tests {
     fn parses_insert_delete_and_erase_character_sequences() {
         let mut parser = TerminalParser::new();
         let mut screen = Screen::new(8, 2).unwrap();
-        parser.advance_str(&mut screen, "ABCDE\\x1b[2G\\x1b[2@");
+        parser.advance_str(&mut screen, "ABCDE\x1b[2G\x1b[2@");
         assert_eq!(screen.cell(1, 0).unwrap().character, ' ');
         assert_eq!(screen.cell(3, 0).unwrap().character, 'B');
-        parser.advance_str(&mut screen, "\\x1b[2P");
+        parser.advance_str(&mut screen, "\x1b[2P");
         assert_eq!(screen.cell(1, 0).unwrap().character, 'B');
-        parser.advance_str(&mut screen, "\\x1b[2X");
+        parser.advance_str(&mut screen, "\x1b[2X");
         assert_eq!(screen.cell(1, 0).unwrap().character, ' ');
         assert_eq!(screen.cell(2, 0).unwrap().character, ' ');
     }
@@ -280,8 +280,8 @@ mod tests {
     fn parses_scrolling_region_and_scroll_commands() {
         let mut parser = TerminalParser::new();
         let mut screen = Screen::new(4, 4).unwrap();
-        parser.advance_str(&mut screen, "A\\r\\nB\\r\\nC\\r\\nD");
-        parser.advance_str(&mut screen, "\\x1b[2;3r\\x1b[3;1H\\x1b[S");
+        parser.advance_str(&mut screen, "A\r\nB\r\nC\r\nD");
+        parser.advance_str(&mut screen, "\x1b[2;3r\x1b[3;1H\x1b[S");
         assert_eq!(screen.cell(0, 0).unwrap().character, 'A');
         assert_eq!(screen.cell(0, 1).unwrap().character, 'C');
         assert_eq!(screen.cell(0, 2).unwrap().character, ' ');
