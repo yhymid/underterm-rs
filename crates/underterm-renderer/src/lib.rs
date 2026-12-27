@@ -21,6 +21,7 @@ impl std::fmt::Display for RendererError {
         match self {
             Self::InvalidFont(error) => write!(formatter, "font error: {error}"),
             Self::InvalidDimensions => write!(formatter, "frame dimensions overflow"),
+            Self::AllocationFailed => write!(formatter, "could not allocate frame pixel storage"),
         }
     }
 }
@@ -363,6 +364,18 @@ mod tests {
         assert_eq!(frame.width(), 3);
         assert_eq!(frame.height(), 2);
         assert_eq!(frame.pixels().len(), 24);
+    }
+
+    #[test]
+    fn rejects_frame_dimensions_that_cannot_be_allocated() {
+        assert!(matches!(
+            Frame::new(usize::MAX, 2),
+            Err(RendererError::InvalidDimensions)
+        ));
+        assert!(matches!(
+            Frame::new(usize::MAX / 4, 1),
+            Err(RendererError::AllocationFailed)
+        ));
     }
 
     #[test]
