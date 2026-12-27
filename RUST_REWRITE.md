@@ -14,7 +14,7 @@ This repository is a full Rust rewrite of [underterm](https://github.com/tarilka
 
 - `underterm-core`: screen grid, cells, cursor, scrolling regions and rendition state.
 - `underterm-parser`: incremental VT/ANSI parser, CSI/SGR dispatch, OSC 8 links and resumable DEC private-mode events.
-- `underterm-terminal`: primary/alternate screen orchestration, DEC mode application, bounded scrollback integration and xterm keyboard/paste/focus input encoding.
+- `underterm-terminal`: primary/alternate screen orchestration, DEC mode application, bounded scrollback integration and xterm keyboard/paste/focus/mouse input encoding.
 - `underterm-scrollback`: bounded history storage and logical-line reflow.
 - `underterm-session`: PTY creation and child-process lifecycle.
 - `underterm-renderer`: CPU glyph rasterization and frame composition.
@@ -43,7 +43,7 @@ Implemented so far:
 - `underterm-parser`: incremental byte-stream VT parser using `vte`, cursor movement, erase/insert/delete operations, scrolling regions, semicolon/colon SGR colours, OSC 8 hyperlinks and resumable DEC private-mode events.
 - `underterm-scrollback`: bounded FIFO row history with soft-wrap metadata and configurable retention.
 - `underterm-session`: PTY creation, child process lifecycle, terminal environment and resize/input/output APIs.
-- `underterm-terminal`: primary/alternate screen orchestration, automatic DEC 47/1047/1049 switching, origin/cursor/wrap modes, application cursor, bracketed paste, focus/mouse mode state, xterm key encoding and bounded scrollback capture with soft-wrap metadata.
+- `underterm-terminal`: primary/alternate screen orchestration, automatic DEC 47/1047/1049 switching, origin/cursor/wrap modes, application cursor, bracketed paste, focus/mouse mode state, xterm key/paste/focus/mouse encoding and bounded scrollback capture with soft-wrap metadata.
 - `underterm-renderer`: fontdue-backed CPU RGBA renderer, indexed/true-colour palette, bounded glyph cache and common text rendition attributes.
 - GitHub Actions checks formatting, tests and Clippy on `master` (all current Rust workspace tests pass).
 
