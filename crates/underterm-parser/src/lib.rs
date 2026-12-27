@@ -377,7 +377,7 @@ mod tests {
         let mut screen = Screen::new(12, 1).unwrap();
         parser.advance_str(
             &mut screen,
-            "go \\x1b]8;;https://example.com\\x1b\\\\link\\x1b]8;;\\x1b\\\\ end",
+            "go \x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\ end",
         );
 
         let link_id = screen.cell(3, 0).unwrap().hyperlink.unwrap();
