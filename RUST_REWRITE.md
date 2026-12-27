@@ -39,13 +39,15 @@ Implemented so far:
 - `underterm-core`: bounded-dimension screen grid, cell rendition, cursor operations, erase operations, Unicode cell-width handling.
 - `underterm-parser`: incremental byte-stream VT parser using `vte`, basic cursor movement, erase-in-line/display, save/restore cursor and common SGR colours/attributes.
 - `underterm-scrollback`: bounded FIFO row history with soft-wrap metadata and configurable retention.
-- GitHub Actions checks formatting, tests and Clippy on `master`.
+- `underterm-session`: PTY creation, child process lifecycle, terminal environment and resize/input/output APIs.
+- `underterm-renderer`: fontdue-backed CPU RGBA renderer, indexed/true-colour palette and cached glyph rasterization.
+- GitHub Actions checks formatting, tests and Clippy on `master` (all current Rust workspace tests pass).
 
 Still missing before this can be called a terminal emulator:
 - PTY creation, child-process lifecycle and signal handling.
 - Terminal mode state and full VT/DEC private modes.
 - Scrollback integration, reflow and compression.
-- Font discovery, shaping, rasterization and CPU compositor.
+- System font discovery, shaping/ligatures and renderer integration/performance tuning.
 - Native Wayland and X11 frontends.
 - Kitty Graphics Protocol, shared-memory frame transport and image lifecycle.
 - Clipboard, selection, mouse, keyboard protocol and live configuration.
