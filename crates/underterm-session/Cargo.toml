@@ -1,0 +1,13 @@
+[package]
+name = "underterm-session"
+version = "0.1.0"
+description = "PTY process and terminal session lifecycle"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+portable-pty = "0.9"
+
+[lints]
+workspace = true
