@@ -167,6 +167,9 @@ impl Screen {
 
     pub fn set_wraparound(&mut self, enabled: bool) {
         self.wraparound = enabled;
+        if !enabled {
+            self.wrap_pending = false;
+        }
     }
 
     #[must_use]
@@ -194,6 +197,7 @@ impl Screen {
     }
 
     pub fn line_feed(&mut self) {
+        self.wrap_pending = false;
         if self.cursor.row == self.scroll_bottom {
             self.scroll_region_up(1);
         } else if self.cursor.row + 1 < self.rows {
@@ -410,6 +414,7 @@ impl Screen {
             return;
         }
 
+        self.wrap_pending = false;
         let remaining = self.rows - count;
         let blank = self.blank_cell();
         self.cells.copy_within(count * self.columns.., 0);
