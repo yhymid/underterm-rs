@@ -55,6 +55,8 @@ pub struct Cell {
     pub attributes: Attributes,
     pub width: u8,
     pub continuation: bool,
+    /// OSC 8 hyperlink identifier, resolved by the owning terminal session.
+    pub hyperlink: Option<u32>,
 }
 
 impl Default for Cell {
@@ -66,6 +68,7 @@ impl Default for Cell {
             attributes: Attributes::empty(),
             width: 1,
             continuation: false,
+            hyperlink: None,
         }
     }
 }
