@@ -160,13 +160,27 @@ impl Renderer {
 
     /// Render the visible screen into a newly allocated RGBA frame.
     pub fn render(&mut self, screen: &Screen) -> Result<Frame, RendererError> {
+        let mut frame = Frame::new(0, 0)?;
+        self.render_into(screen, &mut frame)?;
+        Ok(frame)
+    }
+
+    /// Render into a caller-owned frame, reusing its allocation when dimensions
+    /// are unchanged. This is the preferred path for a continuous event loop.
+    pub fn render_into(
+        &mut self,
+        screen: &Screen,
+        frame: &mut Frame,
+    ) -> Result<(), RendererError> {
         let Some(width) = screen.columns().checked_mul(self.cell_width) else {
             return Err(RendererError::InvalidDimensions);
         };
         let Some(height) = screen.rows().checked_mul(self.cell_height) else {
             return Err(RendererError::InvalidDimensions);
         };
-        let mut frame = Frame::new(width, height)?;
+        if frame.width != width || frame.height != height {
+            *frame = Frame::new(width, height)?;
+        }
 
         frame.fill_rect(
             0,
@@ -186,21 +200,22 @@ impl Renderer {
                 let Some(cell) = screen.cell(column, row) else {
                     continue;
                 };
-                let x = column * self.cell_width;
-                let y = row * self.cell_height;
                 if cell.continuation {
                     continue;
                 }
 
+                let x = column * self.cell_width;
+                let y = row * self.cell_height;
                 let mut background = self.resolve_color(cell.background, false);
                 let mut foreground = self.resolve_color(cell.foreground, true);
-                if cell.attributes.contains(Attributes::FAINT) {
-                    foreground = foreground.map(|channel| ((u16::from(channel) * 2) / 3) as u8);
-                }
                 if cell.attributes.contains(Attributes::INVERSE) {
                     std::mem::swap(&mut foreground, &mut background);
                 }
-                if cell.attributes.contains(Attributes::HIDDEN) {
+                if cell.attributes.contains(Attributes::FAINT) {
+                    foreground = foreground.map(|channel| ((u16::from(channel) * 2) / 3) as u8);
+                }
+                let hidden = cell.attributes.contains(Attributes::HIDDEN);
+                if hidden {
                     foreground = background;
                 }
 
@@ -213,10 +228,7 @@ impl Renderer {
                     [background[0], background[1], background[2], 255],
                 );
 
-                if !cell.attributes.contains(Attributes::HIDDEN)
-                    && cell.character != ' '
-                    && !cell.character.is_control()
-                {
+                if !hidden && cell.character != ' ' && !cell.character.is_control() {
                     if !self.glyph_cache.contains_key(&cell.character) {
                         if self.glyph_cache.len() >= 4096 {
                             self.glyph_cache.clear();
@@ -252,31 +264,33 @@ impl Renderer {
                     }
                 }
 
-                let decoration_y = y + self.cell_height.saturating_sub(2);
-                if cell.attributes.contains(Attributes::UNDERLINE) {
-                    for offset in 0..cell_pixel_width {
-                        frame.blend_pixel(
-                            (x + offset) as i32,
-                            decoration_y as i32,
-                            foreground,
-                            255,
-                        );
+                if !hidden {
+                    let decoration_y = y + self.cell_height.saturating_sub(2);
+                    if cell.attributes.contains(Attributes::UNDERLINE) {
+                        for offset in 0..cell_pixel_width {
+                            frame.blend_pixel(
+                                (x + offset) as i32,
+                                decoration_y as i32,
+                                foreground,
+                                255,
+                            );
+                        }
                     }
-                }
-                if cell.attributes.contains(Attributes::STRIKETHROUGH) {
-                    for offset in 0..cell_pixel_width {
-                        frame.blend_pixel(
-                            (x + offset) as i32,
-                            (y + self.cell_height / 2) as i32,
-                            foreground,
-                            255,
-                        );
+                    if cell.attributes.contains(Attributes::STRIKETHROUGH) {
+                        for offset in 0..cell_pixel_width {
+                            frame.blend_pixel(
+                                (x + offset) as i32,
+                                (y + self.cell_height / 2) as i32,
+                                foreground,
+                                255,
+                            );
+                        }
                     }
                 }
             }
         }
 
-        Ok(frame)
+        Ok(())
     }
 
     fn resolve_color(&self, color: Color, foreground: bool) -> [u8; 3] {
