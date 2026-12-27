@@ -9,6 +9,8 @@ use std::collections::HashMap;
 use underterm_core::{Attributes, Color, Screen};
 use vte::{Params, Perform};
 
+const MAX_HYPERLINKS: usize = 4096;
+
 /// Stateful parser. Keep one instance per terminal session.
 pub struct TerminalParser {
     parser: vte::Parser,
@@ -267,9 +269,23 @@ impl Perform for Dispatcher<'_> {
             return;
         }
 
-        let id = *self.next_hyperlink_id;
-        *self.next_hyperlink_id = self.next_hyperlink_id.wrapping_add(1).max(1);
-        self.hyperlinks.insert(id, uri.to_owned());
+        let existing = self
+            .hyperlinks
+            .iter()
+            .find_map(|(id, stored_uri)| (stored_uri == uri).then_some(*id));
+        let id = if let Some(id) = existing {
+            id
+        } else {
+            if self.hyperlinks.len() >= MAX_HYPERLINKS {
+                *self.active_hyperlink = None;
+                self.screen.set_hyperlink(None);
+                return;
+            }
+            let id = *self.next_hyperlink_id;
+            *self.next_hyperlink_id = self.next_hyperlink_id.wrapping_add(1).max(1);
+            self.hyperlinks.insert(id, uri.to_owned());
+            id
+        };
         *self.active_hyperlink = Some(id);
         self.screen.set_hyperlink(Some(id));
     }
