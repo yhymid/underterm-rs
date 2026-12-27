@@ -2,9 +2,9 @@ name: Rust rewrite
 
 on:
   push:
-    branches: [rust-rewrite]
+    branches: [master]
   pull_request:
-    branches: [master, rust-rewrite]
+    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -16,8 +16,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -25,6 +23,6 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Test
-        run: cargo test --workspace --all-targets
+        run: cargo test --workspace --all-targets --locked
       - name: Lint
-        run: cargo clippy --workspace --all-targets
+        run: cargo clippy --workspace --all-targets --locked

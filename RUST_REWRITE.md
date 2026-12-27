@@ -12,14 +12,17 @@ This repository is a full Rust rewrite of [underterm](https://github.com/tarilka
 
 ## Planned workspace
 
-- `underterm-core`: screen model, cells, cursor, terminal modes and scrollback.
-- `underterm-parser`: incremental VT/ANSI parser and dispatch.
-- `underterm-renderer`: CPU text and image composition.
+- `underterm-core`: screen grid, cells, cursor, scrolling regions and rendition state.
+- `underterm-parser`: incremental VT/ANSI parser, CSI/SGR dispatch, OSC 8 links and resumable DEC private-mode events.
+- `underterm-terminal`: primary/alternate screen orchestration, DEC mode application, bounded scrollback integration and xterm keyboard/paste/focus/mouse input encoding.
+- `underterm-scrollback`: bounded history storage and logical-line reflow.
+- `underterm-session`: PTY creation and child-process lifecycle.
+- `underterm-renderer`: CPU glyph rasterization and frame composition.
 - `underterm-graphics`: Kitty Graphics Protocol and image lifecycle.
 - `underterm-wayland`: native Wayland frontend and shared-memory buffers.
 - `underterm-x11`: X11 frontend.
 - `underterm-config`: configuration parsing and live reload.
-- `underterm`: application entry point and process/PTY management.
+- `underterm`: application entry point and event-loop integration.
 
 Android is a later target, after the platform-independent core and Linux frontends are stable.
 
@@ -35,4 +38,24 @@ Android is a later target, after the platform-independent core and Linux fronten
 
 ## Current status
 
-The first milestone adds a Cargo workspace and a platform-independent screen-grid model. It is not yet a usable terminal emulator and does not yet parse VT/ANSI sequences, manage a PTY, render fonts, create windows, or implement Kitty Graphics Protocol.
+Implemented so far:
+- `underterm-core`: bounded-dimension screen grid, cell rendition, cursor operations, erase operations, Unicode cell-width handling.
+- `underterm-parser`: incremental byte-stream VT parser using `vte`, cursor movement, erase/insert/delete operations, scrolling regions, semicolon/colon SGR colours, OSC 8 hyperlinks and resumable DEC private-mode events.
+- `underterm-scrollback`: bounded FIFO row history with soft-wrap metadata and configurable retention.
+- `underterm-session`: PTY creation, child process lifecycle, terminal environment and resize/input/output APIs.
+- `underterm-terminal`: primary/alternate screen orchestration, automatic DEC 47/1047/1049 switching, origin/cursor/wrap modes, application cursor, bracketed paste, focus/mouse mode state, xterm key/paste/focus/mouse encoding and bounded scrollback capture with soft-wrap metadata.
+- `underterm-renderer`: fontdue-backed CPU RGBA renderer, indexed/true-colour palette, bounded glyph cache and common text rendition attributes. Exposes reusable RGBA frame storage for platform backends.
+- `underterm-wayland`: safe shared-memory frame preparation, checked stride and `wl_shm` pool-size bounds, native-endian ARGB8888/XRGB8888 conversion with required alpha premultiplication, rectangular frame updates, a bounded damage-region accumulator (clipping, coalescing, full-surface fallback), and a protocol-independent buffer ownership state machine (`Available` → `Rendering` → `InFlight` → `Available`) with cancellation and invalid-transition checks. This is not yet a Wayland protocol client or window backend.
+- GitHub Actions checks formatting, tests and Clippy on `master` (all current Rust workspace tests pass).
+
+Still missing before this can be called a terminal emulator:
+- PTY signal handling, robust child shutdown/reaping and asynchronous I/O integration.
+- Full VT/DEC private-mode coverage (synchronized output and additional mode interactions remain incomplete).
+- Logical-line scrollback reflow and compression. Basic primary-screen scrollback capture is now integrated; alternate-screen output is excluded.
+- System font discovery, shaping/ligatures, grapheme clusters and renderer integration/performance tuning.
+- Wayland connection/global binding, actual mmap-backed `wl_shm` pool/buffer lifecycle, `xdg-shell` window management, keyboard/pointer dispatch, and native event loop.
+- X11 frontend.
+- Kitty Graphics Protocol and image lifecycle.
+- Clipboard, selection, mouse, keyboard protocol and live configuration.
+
+The Rust workspace is a development foundation, not a runnable terminal yet. Do not claim feature parity until each subsystem has been implemented and validated.
