@@ -310,7 +310,6 @@ impl Screen {
     /// Remove malformed wide-character fragments after row edits.
     fn normalize_row_glyphs(&mut self, row: usize) {
         let start = row * self.columns;
-        let end = start + self.columns;
         let mut column = 0;
 
         while column < self.columns {
@@ -341,7 +340,6 @@ impl Screen {
             }
             column += 1;
         }
-        debug_assert_eq!(end, start + self.columns);
     }
 
     /// Write one Unicode scalar value into the grid.
@@ -616,6 +614,30 @@ mod tests {
         assert_eq!(screen.cell(1, 0).unwrap().character, ' ');
         assert_eq!(screen.cell(2, 0).unwrap().character, ' ');
         assert_eq!(screen.cell(0, 1).unwrap().character, ' ');
+    }
+
+    #[test]
+    fn row_edits_never_leave_orphaned_wide_character_cells() {
+        let mut erased = Screen::new(4, 1).unwrap();
+        erased.put_char('界');
+        erased.set_cursor(1, 0);
+        erased.erase_chars(1);
+        assert_eq!(erased.cell(0, 0).unwrap().character, ' ');
+        assert!(!erased.cell(1, 0).unwrap().continuation);
+
+        let mut inserted = Screen::new(4, 1).unwrap();
+        inserted.put_char('界');
+        inserted.set_cursor(1, 0);
+        inserted.insert_chars(1);
+        assert_eq!(inserted.cell(0, 0).unwrap().character, ' ');
+        assert!(!inserted.cell(2, 0).unwrap().continuation);
+
+        let mut deleted = Screen::new(4, 1).unwrap();
+        deleted.put_char('界');
+        deleted.set_cursor(0, 0);
+        deleted.delete_chars(1);
+        assert!(!deleted.cell(0, 0).unwrap().continuation);
+        assert_eq!(deleted.cell(0, 0).unwrap().character, ' ');
     }
 
     #[test]
