@@ -2,9 +2,9 @@ name: Rust rewrite
 
 on:
   push:
-    branches: [rust-rewrite]
+    branches: [master]
   pull_request:
-    branches: [master, rust-rewrite]
+    branches: [master]
   workflow_dispatch:
 
 permissions:
