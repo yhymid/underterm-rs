@@ -17,7 +17,10 @@ pub struct HistoryRow {
 impl HistoryRow {
     #[must_use]
     pub fn new(cells: Vec<Cell>, soft_wrapped: bool) -> Self {
-        Self { cells, soft_wrapped }
+        Self {
+            cells,
+            soft_wrapped,
+        }
     }
 
     #[must_use]
@@ -120,7 +123,13 @@ mod tests {
     use underterm_core::Cell;
 
     fn row(character: char) -> HistoryRow {
-        HistoryRow::new(vec![Cell { character, ..Cell::default() }], false)
+        HistoryRow::new(
+            vec![Cell {
+                character,
+                ..Cell::default()
+            }],
+            false,
+        )
     }
 
     #[test]
