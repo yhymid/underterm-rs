@@ -35,4 +35,19 @@ Android is a later target, after the platform-independent core and Linux fronten
 
 ## Current status
 
-The first milestone adds a Cargo workspace and a platform-independent screen-grid model. It is not yet a usable terminal emulator and does not yet parse VT/ANSI sequences, manage a PTY, render fonts, create windows, or implement Kitty Graphics Protocol.
+Implemented so far:
+- `underterm-core`: bounded-dimension screen grid, cell rendition, cursor operations, erase operations, Unicode cell-width handling.
+- `underterm-parser`: incremental byte-stream VT parser using `vte`, basic cursor movement, erase-in-line/display, save/restore cursor and common SGR colours/attributes.
+- `underterm-scrollback`: bounded FIFO row history with soft-wrap metadata and configurable retention.
+- GitHub Actions checks formatting, tests and Clippy on `master`.
+
+Still missing before this can be called a terminal emulator:
+- PTY creation, child-process lifecycle and signal handling.
+- Terminal mode state and full VT/DEC private modes.
+- Scrollback integration, reflow and compression.
+- Font discovery, shaping, rasterization and CPU compositor.
+- Native Wayland and X11 frontends.
+- Kitty Graphics Protocol, shared-memory frame transport and image lifecycle.
+- Clipboard, selection, mouse, keyboard protocol and live configuration.
+
+The Rust workspace is a development foundation, not a runnable terminal yet. Do not claim feature parity until each subsystem has been implemented and validated.
