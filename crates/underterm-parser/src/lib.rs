@@ -348,12 +348,20 @@ impl Perform for Dispatcher<'_> {
             'D' => self
                 .screen
                 .set_cursor(cursor.column.saturating_sub(first), cursor.row),
-            'E' => self.screen.set_cursor(0, cursor.row.saturating_add(first).min(vertical_max)),
-            'F' => self.screen.set_cursor(0, cursor.row.saturating_sub(first).max(vertical_min)),
+            'E' => self
+                .screen
+                .set_cursor(0, cursor.row.saturating_add(first).min(vertical_max)),
+            'F' => self
+                .screen
+                .set_cursor(0, cursor.row.saturating_sub(first).max(vertical_min)),
             'G' => self.screen.set_cursor(first.saturating_sub(1), cursor.row),
             'd' => {
                 let row = Self::parameter(params, 0, 1).max(1) as usize - 1;
-                let row = if *self.origin_mode { scroll_top + row } else { row };
+                let row = if *self.origin_mode {
+                    scroll_top + row
+                } else {
+                    row
+                };
                 self.screen.set_cursor(cursor.column, row.min(vertical_max));
             }
             'H' | 'f' => {
