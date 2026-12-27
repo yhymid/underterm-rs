@@ -64,11 +64,19 @@ struct Dispatcher<'a> {
 
 impl Dispatcher<'_> {
     fn parameter(params: &Params, index: usize, default: u16) -> u16 {
-        params.iter().nth(index).and_then(|values| values.first()).copied().unwrap_or(default)
+        params
+            .iter()
+            .nth(index)
+            .and_then(|values| values.first())
+            .copied()
+            .unwrap_or(default)
     }
 
     fn sgr(&mut self, params: &Params) {
-        let values: Vec<u16> = params.iter().map(|group| group.first().copied().unwrap_or(0)).collect();
+        let values: Vec<u16> = params
+            .iter()
+            .map(|group| group.first().copied().unwrap_or(0))
+            .collect();
         let values = if values.is_empty() { vec![0] } else { values };
         let mut foreground = *self.foreground;
         let mut background = *self.background;
@@ -91,7 +99,10 @@ impl Dispatcher<'_> {
                 7 => attributes.insert(Attributes::INVERSE),
                 8 => attributes.insert(Attributes::HIDDEN),
                 9 => attributes.insert(Attributes::STRIKETHROUGH),
-                22 => { attributes.remove(Attributes::BOLD); attributes.remove(Attributes::FAINT); }
+                22 => {
+                    attributes.remove(Attributes::BOLD);
+                    attributes.remove(Attributes::FAINT);
+                }
                 23 => attributes.remove(Attributes::ITALIC),
                 24 => attributes.remove(Attributes::UNDERLINE),
                 25 => attributes.remove(Attributes::BLINK),
@@ -106,7 +117,11 @@ impl Dispatcher<'_> {
                 100..=107 => background = Color::Indexed((values[index] - 100 + 8) as u8),
                 38 | 48 if index + 2 < values.len() && values[index + 1] == 5 => {
                     let color = Color::Indexed(values[index + 2].min(255) as u8);
-                    if values[index] == 38 { foreground = color; } else { background = color; }
+                    if values[index] == 38 {
+                        foreground = color;
+                    } else {
+                        background = color;
+                    }
                     index += 2;
                 }
                 38 | 48 if index + 4 < values.len() && values[index + 1] == 2 => {
@@ -115,7 +130,11 @@ impl Dispatcher<'_> {
                         g: values[index + 3].min(255) as u8,
                         b: values[index + 4].min(255) as u8,
                     };
-                    if values[index] == 38 { foreground = color; } else { background = color; }
+                    if values[index] == 38 {
+                        foreground = color;
+                    } else {
+                        background = color;
+                    }
                     index += 4;
                 }
                 _ => {}
@@ -156,14 +175,24 @@ impl Perform for Dispatcher<'_> {
         let cursor = self.screen.cursor();
 
         match action {
-            'A' => self.screen.set_cursor(cursor.column, cursor.row.saturating_sub(first)),
-            'B' => self.screen.set_cursor(cursor.column, cursor.row.saturating_add(first)),
-            'C' => self.screen.set_cursor(cursor.column.saturating_add(first), cursor.row),
-            'D' => self.screen.set_cursor(cursor.column.saturating_sub(first), cursor.row),
+            'A' => self
+                .screen
+                .set_cursor(cursor.column, cursor.row.saturating_sub(first)),
+            'B' => self
+                .screen
+                .set_cursor(cursor.column, cursor.row.saturating_add(first)),
+            'C' => self
+                .screen
+                .set_cursor(cursor.column.saturating_add(first), cursor.row),
+            'D' => self
+                .screen
+                .set_cursor(cursor.column.saturating_sub(first), cursor.row),
             'E' => self.screen.set_cursor(0, cursor.row.saturating_add(first)),
             'F' => self.screen.set_cursor(0, cursor.row.saturating_sub(first)),
             'G' => self.screen.set_cursor(first.saturating_sub(1), cursor.row),
-            'd' => self.screen.set_cursor(cursor.column, first.saturating_sub(1)),
+            'd' => self
+                .screen
+                .set_cursor(cursor.column, first.saturating_sub(1)),
             'H' | 'f' => {
                 let row = Self::parameter(params, 0, 1).max(1) as usize - 1;
                 let column = Self::parameter(params, 1, 1).max(1) as usize - 1;
@@ -228,10 +257,30 @@ mod tests {
         let mut parser = TerminalParser::new();
         let mut screen = Screen::new(8, 2).unwrap();
         parser.advance_str(&mut screen, "\x1b[38;2;12;34;56mR");
-        assert_eq!(screen.cell(0, 0).unwrap().foreground, Color::Rgb { r: 12, g: 34, b: 56 });
+        assert_eq!(
+            screen.cell(0, 0).unwrap().foreground,
+            Color::Rgb {
+                r: 12,
+                g: 34,
+                b: 56
+            }
+        );
         parser.advance_str(&mut screen, "\x1b[1mB");
-        assert_eq!(screen.cell(1, 0).unwrap().foreground, Color::Rgb { r: 12, g: 34, b: 56 });
-        assert!(screen.cell(1, 0).unwrap().attributes.contains(Attributes::BOLD));
+        assert_eq!(
+            screen.cell(1, 0).unwrap().foreground,
+            Color::Rgb {
+                r: 12,
+                g: 34,
+                b: 56
+            }
+        );
+        assert!(
+            screen
+                .cell(1, 0)
+                .unwrap()
+                .attributes
+                .contains(Attributes::BOLD)
+        );
     }
 
     #[test]

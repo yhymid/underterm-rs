@@ -71,11 +71,17 @@ impl Screen {
         self.cursor
     }
 
-    pub fn set_foreground(&mut self, color: Color) { self.foreground = color; }
+    pub fn set_foreground(&mut self, color: Color) {
+        self.foreground = color;
+    }
 
-    pub fn set_background(&mut self, color: Color) { self.background = color; }
+    pub fn set_background(&mut self, color: Color) {
+        self.background = color;
+    }
 
-    pub fn set_attributes(&mut self, attributes: Attributes) { self.attributes = attributes; }
+    pub fn set_attributes(&mut self, attributes: Attributes) {
+        self.attributes = attributes;
+    }
 
     pub fn reset_rendition(&mut self) {
         self.foreground = Color::Default;
@@ -83,9 +89,13 @@ impl Screen {
         self.attributes = Attributes::empty();
     }
 
-    pub fn save_cursor(&mut self) { self.saved_cursor = self.cursor; }
+    pub fn save_cursor(&mut self) {
+        self.saved_cursor = self.cursor;
+    }
 
-    pub fn restore_cursor(&mut self) { self.set_cursor(self.saved_cursor.column, self.saved_cursor.row); }
+    pub fn restore_cursor(&mut self) {
+        self.set_cursor(self.saved_cursor.column, self.saved_cursor.row);
+    }
 
     pub fn erase_line(&mut self, mode: u16) {
         let start = self.cursor.row * self.columns;
@@ -240,7 +250,9 @@ impl Screen {
             return Err(ScreenError::ZeroDimensions);
         }
 
-        let Some(new_len) = columns.checked_mul(rows) else { return Err(ScreenError::ZeroDimensions); };
+        let Some(new_len) = columns.checked_mul(rows) else {
+            return Err(ScreenError::ZeroDimensions);
+        };
         let mut resized = vec![Cell::default(); new_len];
         let copy_columns = self.columns.min(columns);
         let copy_rows = self.rows.min(rows);
