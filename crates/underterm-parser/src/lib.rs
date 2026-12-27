@@ -541,6 +541,33 @@ mod tests {
     }
 
     #[test]
+    fn esc_save_restore_preserves_cursor_position() {
+        let mut parser = TerminalParser::new();
+        let mut screen = Screen::new(4, 3).unwrap();
+        parser.advance_str(&mut screen, "\x1b[2;3H\x1b7\x1b[1;1HX\x1b8Y");
+
+        assert_eq!(screen.cell(0, 0).unwrap().character, 'X');
+        assert_eq!(screen.cell(2, 1).unwrap().character, 'Y');
+        assert_eq!(screen.cursor(), underterm_core::Cursor { column: 3, row: 1 });
+    }
+
+    #[test]
+    fn index_next_line_and_reverse_index_obey_scroll_region() {
+        let mut parser = TerminalParser::new();
+        let mut screen = Screen::new(3, 3).unwrap();
+        parser.advance_str(&mut screen, "A\r\nB\r\nC");
+        parser.advance_str(&mut screen, "\x1b[2;3r\x1b[2;1H\x1bM");
+
+        assert_eq!(screen.cell(0, 0).unwrap().character, 'A');
+        assert_eq!(screen.cell(0, 1).unwrap().character, ' ');
+        assert_eq!(screen.cell(0, 2).unwrap().character, 'B');
+
+        parser.advance_str(&mut screen, "\x1b[3;1H\x1bD");
+        assert_eq!(screen.cell(0, 1).unwrap().character, 'B');
+        assert_eq!(screen.cell(0, 2).unwrap().character, ' ');
+    }
+
+    #[test]
     fn parses_cursor_position_and_erase_line() {
         let mut parser = TerminalParser::new();
         let mut screen = Screen::new(8, 2).unwrap();
