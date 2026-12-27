@@ -19,11 +19,7 @@ pub struct Terminal {
 
 impl Terminal {
     /// Create a terminal with identical primary/alternate screen dimensions.
-    pub fn new(
-        columns: usize,
-        rows: usize,
-        scrollback_limit: usize,
-    ) -> Result<Self, ScreenError> {
+    pub fn new(columns: usize, rows: usize, scrollback_limit: usize) -> Result<Self, ScreenError> {
         Ok(Self {
             primary: Screen::new(columns, rows)?,
             alternate: Screen::new(columns, rows)?,
@@ -42,8 +38,7 @@ impl Terminal {
         } else {
             self.parser.advance(&mut self.primary, bytes);
             for (cells, soft_wrapped) in self.parser.take_scrolled_rows() {
-                self.scrollback
-                    .push(HistoryRow::new(cells, soft_wrapped));
+                self.scrollback.push(HistoryRow::new(cells, soft_wrapped));
             }
         }
     }
