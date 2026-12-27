@@ -514,7 +514,8 @@ mod tests {
         assert_eq!(screen.cell(1, 0).unwrap().character, ' ');
         assert_eq!(screen.cell(3, 0).unwrap().character, 'B');
         screen.delete_chars(1);
-        assert_eq!(screen.cell(1, 0).unwrap().character, 'B');
+        assert_eq!(screen.cell(1, 0).unwrap().character, ' ');
+        assert_eq!(screen.cell(2, 0).unwrap().character, 'B');
         screen.erase_chars(2);
         assert_eq!(screen.cell(1, 0).unwrap().character, ' ');
         assert_eq!(screen.cell(2, 0).unwrap().character, ' ');
