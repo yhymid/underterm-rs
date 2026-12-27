@@ -108,7 +108,7 @@ impl Screen {
     }
 
     pub fn erase_line(&mut self, mode: u16) {
-        let blank = blank;
+        let blank = self.blank_cell();
         let start = self.cursor.row * self.columns;
         let (from, to) = match mode {
             1 => (start, start + self.cursor.column + 1),
@@ -348,9 +348,9 @@ impl Screen {
             while leading > 0 && self.cells[row * self.columns + leading].continuation {
                 leading -= 1;
             }
-            self.cells[row * self.columns + leading] = self.blank_cell();
+            self.cells[row * self.columns + leading] = blank;
             for cell_column in leading + 1..=column {
-                self.cells[row * self.columns + cell_column] = self.blank_cell();
+                self.cells[row * self.columns + cell_column] = blank;
             }
         } else {
             let width = usize::from(self.cells[index].width.max(1));
