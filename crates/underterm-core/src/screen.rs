@@ -13,6 +13,8 @@ pub struct Cursor {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenError {
     ZeroDimensions,
+    DimensionsTooLarge,
+    AllocationFailed,
 }
 
 /// A rectangular terminal grid with cursor, rendition and basic erase/scroll
@@ -40,14 +42,19 @@ impl Screen {
             return Err(ScreenError::ZeroDimensions);
         }
 
-        let Some(cell_count) = columns.checked_mul(rows) else {
-            return Err(ScreenError::ZeroDimensions);
-        };
+        let cell_count = columns
+            .checked_mul(rows)
+            .ok_or(ScreenError::DimensionsTooLarge)?;
+        let mut cells = Vec::new();
+        cells
+            .try_reserve_exact(cell_count)
+            .map_err(|_| ScreenError::AllocationFailed)?;
+        cells.resize(cell_count, Cell::default());
 
         Ok(Self {
             columns,
             rows,
-            cells: vec![Cell::default(); cell_count],
+            cells,
             cursor: Cursor::default(),
             wraparound: true,
             foreground: Color::Default,
@@ -428,10 +435,14 @@ impl Screen {
             return Err(ScreenError::ZeroDimensions);
         }
 
-        let Some(new_len) = columns.checked_mul(rows) else {
-            return Err(ScreenError::ZeroDimensions);
-        };
-        let mut resized = vec![Cell::default(); new_len];
+        let new_len = columns
+            .checked_mul(rows)
+            .ok_or(ScreenError::DimensionsTooLarge)?;
+        let mut resized = Vec::new();
+        resized
+            .try_reserve_exact(new_len)
+            .map_err(|_| ScreenError::AllocationFailed)?;
+        resized.resize(new_len, Cell::default());
         let copy_columns = self.columns.min(columns);
         let copy_rows = self.rows.min(rows);
 
@@ -455,6 +466,18 @@ impl Screen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_dimension_overflow_and_unallocatable_grids() {
+        assert_eq!(
+            Screen::new(usize::MAX, 2).unwrap_err(),
+            ScreenError::DimensionsTooLarge
+        );
+        assert_eq!(
+            Screen::new(usize::MAX, 1).unwrap_err(),
+            ScreenError::AllocationFailed
+        );
+    }
 
     #[test]
     fn writes_ascii_into_cells() {
