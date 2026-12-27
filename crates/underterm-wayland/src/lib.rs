@@ -51,6 +51,7 @@ pub struct ShmBuffer {
     width: u32,
     height: u32,
     stride: i32,
+    pool_size: i32,
     format: ShmFormat,
     bytes: Vec<u8>,
 }
@@ -68,6 +69,7 @@ impl ShmBuffer {
         let length = usize::try_from(stride)
             .ok()
             .and_then(|row| row.checked_mul(height as usize))
+            .filter(|value| *value <= i32::MAX as usize)
             .ok_or(ShmBufferError::DimensionsTooLarge)?;
 
         let mut bytes = Vec::new();
@@ -80,6 +82,7 @@ impl ShmBuffer {
             width,
             height,
             stride: stride as i32,
+            pool_size: length as i32,
             format,
             bytes,
         })
@@ -101,8 +104,7 @@ impl ShmBuffer {
         self.stride
     }
 
-    #[must_use]
-    pub const fn format(&self) -> ShmFormat {
+    /// Total byte size accepted by the `wl_shm.create_pool` protocol request.\n    #[must_use]\n    pub const fn pool_size(&self) -> i32 {\n        self.pool_size\n    }\n\n    #[must_use]\n    pub const fn format(&self) -> ShmFormat {
         self.format
     }
 
@@ -122,18 +124,12 @@ impl ShmBuffer {
             .chunks_exact(4)
             .zip(self.bytes.chunks_exact_mut(4))
         {
-            let alpha = if self.format == ShmFormat::Argb8888 {
-                source[3]
-            } else {
-                255
-            };
+            let alpha = if self.format == ShmFormat::Argb8888 {\n                source[3]\n            } else {\n                255\n            };\n            // wl_shm ARGB8888 requires premultiplied colour channels. The\n            // renderer stores straight-alpha RGBA, so convert before packing.\n            let red = (u16::from(source[0]) * u16::from(alpha) + 127) / 255;\n            let green = (u16::from(source[1]) * u16::from(alpha) + 127) / 255;\n            let blue = (u16::from(source[2]) * u16::from(alpha) + 127) / 255;
             // wl_shm uses native-endian 0xAARRGGBB / 0xXXRRGGBB words.
             // Building the word and using to_ne_bytes handles both endian
             // architectures without assuming the host's byte order.
             let pixel = (u32::from(alpha) << 24)
-                | (u32::from(source[0]) << 16)
-                | (u32::from(source[1]) << 8)
-                | u32::from(source[2]);
+                | (u32::from(red) << 16)\n                | (u32::from(green) << 8)\n                | u32::from(blue);
             destination.copy_from_slice(&pixel.to_ne_bytes());
         }
 
@@ -157,8 +153,7 @@ mod tests {
     #[test]
     fn computes_wayland_stride_and_allocation() {
         let buffer = ShmBuffer::new(8, 3, ShmFormat::Argb8888).unwrap();
-        assert_eq!(buffer.stride(), 32);
-        assert_eq!(buffer.bytes().len(), 96);
+        assert_eq!(buffer.stride(), 32);\n        assert_eq!(buffer.pool_size(), 96);\n        assert_eq!(buffer.bytes().len(), 96);
     }
 
     #[test]
@@ -168,16 +163,14 @@ mod tests {
             ShmBufferError::ZeroDimensions
         );
         assert_eq!(
-            ShmBuffer::new(u32::MAX, 1, ShmFormat::Argb8888).unwrap_err(),
-            ShmBufferError::DimensionsTooLarge
-        );
+            ShmBuffer::new(u32::MAX, 1, ShmFormat::Argb8888).unwrap_err(),\n            ShmBufferError::DimensionsTooLarge\n        );\n        assert_eq!(\n            ShmBuffer::new(1, i32::MAX as u32, ShmFormat::Argb8888).unwrap_err(),\n            ShmBufferError::DimensionsTooLarge\n        );
     }
 
     #[test]
     fn converts_rgba_to_native_argb_word() {
         let mut buffer = ShmBuffer::new(1, 1, ShmFormat::Argb8888).unwrap();
         buffer.update_from_frame(&sample_frame()).unwrap();
-        assert_eq!(buffer.bytes(), &0x7812_3456_u32.to_ne_bytes());
+        assert_eq!(buffer.bytes(), &0x7808_1828_u32.to_ne_bytes());
     }
 
     #[test]
