@@ -1,6 +1,14 @@
 <img src="data/underterm.svg" width="112" align="right" alt="underterm icon">
 
-# underterm
+# underterm-rs
+
+> **Rust rewrite in progress.** This repository is a full Rust rewrite of the upstream [underterm](https://github.com/tarilka0gg/underterm). The original C implementation remains in this repository as a behavioural reference while the Rust implementation is built. The Rust workspace currently contains an initial screen model and an incremental VT parser; it is **not yet a usable terminal emulator** and does not claim feature parity.
+
+The upstream project description below documents the original C implementation, not the current Rust rewrite.
+
+---
+
+# Upstream underterm
 
 A fast, light terminal for Wayland and X11.
 
