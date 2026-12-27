@@ -277,7 +277,7 @@ pub(super) fn encode_mouse_event(event: MouseEvent, modes: TerminalModes) -> Opt
     let y = y.saturating_add(1);
     if modes.sgr_mouse {
         let suffix = if is_release { 'm' } else { 'M' };
-        Some(format!("\\x1b[<{};{};{}{}", code, x, y, suffix).into_bytes())
+        Some(format!("\x1b[<{};{};{}{}", code, x, y, suffix).into_bytes())
     } else {
         if is_wheel {
             code = code.max(64);
@@ -408,7 +408,7 @@ mod tests {
                 },
                 mouse
             ),
-            Some(b"\\x1b[<0;1;2M".to_vec())
+            Some(b"\x1b[<0;1;2M".to_vec())
         );
         assert_eq!(
             encode_mouse_event(
@@ -420,7 +420,7 @@ mod tests {
                 },
                 mouse
             ),
-            Some(b"\\x1b[<0;1;2m".to_vec())
+            Some(b"\x1b[<0;1;2m".to_vec())
         );
         assert_eq!(
             encode_mouse_event(
@@ -432,7 +432,7 @@ mod tests {
                 },
                 mouse
             ),
-            Some(b"\\x1b[<32;3;4M".to_vec())
+            Some(b"\x1b[<32;3;4M".to_vec())
         );
     }
 
