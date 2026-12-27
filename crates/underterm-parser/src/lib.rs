@@ -108,7 +108,7 @@ impl Dispatcher<'_> {
         for _ in 0..count {
             if top == 0 {
                 if let Some(row) = self.screen.row_cells(0) {
-                    self.scrolled_rows.push(row.to_vec());
+                    self.scrolled_rows.push((row.to_vec(), false));
                 }
             }
             self.screen.scroll_region_up(1);
