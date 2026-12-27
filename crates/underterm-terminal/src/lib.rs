@@ -71,7 +71,8 @@ impl Terminal {
     pub fn feed(&mut self, bytes: &[u8]) {
         let mut offset = 0;
         while offset < bytes.len() {
-            let consumed = if self.alternate_active {
+            let was_alternate = self.alternate_active;
+            let consumed = if was_alternate {
                 self.parser
                     .advance_until_mode_change(&mut self.alternate, &bytes[offset..])
             } else {
@@ -83,15 +84,15 @@ impl Terminal {
             }
             offset += consumed;
 
-            for change in self.parser.take_mode_changes() {
-                self.apply_mode_change(change);
-            }
-
             let scrolled = self.parser.take_scrolled_rows();
-            if !self.alternate_active {
+            if !was_alternate {
                 for (cells, soft_wrapped) in scrolled {
                     self.scrollback.push(HistoryRow::new(cells, soft_wrapped));
                 }
+            }
+
+            for change in self.parser.take_mode_changes() {
+                self.apply_mode_change(change);
             }
         }
     }
