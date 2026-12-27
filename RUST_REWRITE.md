@@ -45,7 +45,7 @@ Implemented so far:
 - `underterm-session`: PTY creation, child process lifecycle, terminal environment and resize/input/output APIs.
 - `underterm-terminal`: primary/alternate screen orchestration, automatic DEC 47/1047/1049 switching, origin/cursor/wrap modes, application cursor, bracketed paste, focus/mouse mode state, xterm key/paste/focus/mouse encoding and bounded scrollback capture with soft-wrap metadata.
 - `underterm-renderer`: fontdue-backed CPU RGBA renderer, indexed/true-colour palette, bounded glyph cache and common text rendition attributes. Exposes reusable RGBA frame storage for platform backends.
-- `underterm-wayland`: initial safe shared-memory frame preparation, checked stride/allocation, and native-endian ARGB8888/XRGB8888 conversion. This is not yet a Wayland protocol client or window backend.
+- `underterm-wayland`: safe shared-memory frame preparation, checked stride and `wl_shm` pool-size bounds, native-endian ARGB8888/XRGB8888 conversion with required alpha premultiplication, and bounded rectangular damage updates. This is not yet a Wayland protocol client or window backend.
 - GitHub Actions checks formatting, tests and Clippy on `master` (all current Rust workspace tests pass).
 
 Still missing before this can be called a terminal emulator:
@@ -53,9 +53,9 @@ Still missing before this can be called a terminal emulator:
 - Full VT/DEC private-mode coverage (synchronized output and additional mode interactions remain incomplete).
 - Logical-line scrollback reflow and compression. Basic primary-screen scrollback capture is now integrated; alternate-screen output is excluded.
 - System font discovery, shaping/ligatures, grapheme clusters and renderer integration/performance tuning.
-- Wayland connection/global binding, `wl_shm` pool/buffer lifecycle, `xdg-shell` window management, keyboard/pointer dispatch, and native event loop.
+- Wayland connection/global binding, actual mmap-backed `wl_shm` pool/buffer lifecycle, `xdg-shell` window management, keyboard/pointer dispatch, and native event loop.
 - X11 frontend.
-- Kitty Graphics Protocol, shared-memory frame transport and image lifecycle.
+- Kitty Graphics Protocol and image lifecycle.
 - Clipboard, selection, mouse, keyboard protocol and live configuration.
 
 The Rust workspace is a development foundation, not a runnable terminal yet. Do not claim feature parity until each subsystem has been implemented and validated.
