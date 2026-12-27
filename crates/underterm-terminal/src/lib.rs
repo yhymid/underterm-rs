@@ -5,8 +5,44 @@
 //! layers so frontends can control their event loops.
 
 use underterm_core::{Screen, ScreenError};
-use underterm_parser::TerminalParser;
+use underterm_parser::{ModeChange, TerminalParser};
 use underterm_scrollback::{HistoryRow, Scrollback};
+
+/// Mouse tracking protocol currently selected by the application.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MouseTracking {
+    #[default]
+    Disabled,
+    Basic,
+    ButtonMotion,
+    AnyMotion,
+}
+
+/// DEC/xterm modes exposed to input and window-system frontends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TerminalModes {
+    pub application_cursor_keys: bool,
+    pub wraparound: bool,
+    pub cursor_visible: bool,
+    pub bracketed_paste: bool,
+    pub focus_reporting: bool,
+    pub sgr_mouse: bool,
+    pub mouse_tracking: MouseTracking,
+}
+
+impl Default for TerminalModes {
+    fn default() -> Self {
+        Self {
+            application_cursor_keys: false,
+            wraparound: true,
+            cursor_visible: true,
+            bracketed_paste: false,
+            focus_reporting: false,
+            sgr_mouse: false,
+            mouse_tracking: MouseTracking::Disabled,
+        }
+    }
+}
 
 /// A complete in-memory terminal state with primary and alternate screens.
 pub struct Terminal {
@@ -15,6 +51,7 @@ pub struct Terminal {
     parser: TerminalParser,
     scrollback: Scrollback,
     alternate_active: bool,
+    modes: TerminalModes,
 }
 
 impl Terminal {
@@ -26,20 +63,76 @@ impl Terminal {
             parser: TerminalParser::new(),
             scrollback: Scrollback::new(scrollback_limit),
             alternate_active: false,
+            modes: TerminalModes::default(),
         })
     }
 
     /// Feed bytes from the PTY into the parser and active screen.
     pub fn feed(&mut self, bytes: &[u8]) {
-        if self.alternate_active {
-            self.parser.advance(&mut self.alternate, bytes);
-            // Alternate-screen scrolling must never pollute primary history.
-            let _ = self.parser.take_scrolled_rows();
-        } else {
-            self.parser.advance(&mut self.primary, bytes);
-            for (cells, soft_wrapped) in self.parser.take_scrolled_rows() {
-                self.scrollback.push(HistoryRow::new(cells, soft_wrapped));
+        let mut offset = 0;
+        while offset < bytes.len() {
+            let consumed = if self.alternate_active {
+                self.parser
+                    .advance_until_mode_change(&mut self.alternate, &bytes[offset..])
+            } else {
+                self.parser
+                    .advance_until_mode_change(&mut self.primary, &bytes[offset..])
+            };
+            if consumed == 0 {
+                break;
             }
+            offset += consumed;
+
+            for change in self.parser.take_mode_changes() {
+                self.apply_mode_change(change);
+            }
+
+            let scrolled = self.parser.take_scrolled_rows();
+            if !self.alternate_active {
+                for (cells, soft_wrapped) in scrolled {
+                    self.scrollback.push(HistoryRow::new(cells, soft_wrapped));
+                }
+            }
+        }
+    }
+
+    fn apply_mode_change(&mut self, change: ModeChange) {
+        match change.mode {
+            1 => self.modes.application_cursor_keys = change.enabled,
+            7 => {
+                self.modes.wraparound = change.enabled;
+                self.primary.set_wraparound(change.enabled);
+                self.alternate.set_wraparound(change.enabled);
+            }
+            25 => self.modes.cursor_visible = change.enabled,
+            47 => self.set_alternate_screen(change.enabled, false),
+            1047 => self.set_alternate_screen(change.enabled, change.enabled),
+            1049 => self.set_alternate_screen(change.enabled, change.enabled),
+            1000 => {
+                if change.enabled {
+                    self.modes.mouse_tracking = MouseTracking::Basic;
+                } else if self.modes.mouse_tracking == MouseTracking::Basic {
+                    self.modes.mouse_tracking = MouseTracking::Disabled;
+                }
+            }
+            1002 => {
+                if change.enabled {
+                    self.modes.mouse_tracking = MouseTracking::ButtonMotion;
+                } else if self.modes.mouse_tracking == MouseTracking::ButtonMotion {
+                    self.modes.mouse_tracking = MouseTracking::Disabled;
+                }
+            }
+            1003 => {
+                if change.enabled {
+                    self.modes.mouse_tracking = MouseTracking::AnyMotion;
+                } else if self.modes.mouse_tracking == MouseTracking::AnyMotion {
+                    self.modes.mouse_tracking = MouseTracking::Disabled;
+                }
+            }
+            1004 => self.modes.focus_reporting = change.enabled,
+            1006 => self.modes.sgr_mouse = change.enabled,
+            2004 => self.modes.bracketed_paste = change.enabled,
+            _ => {}
         }
     }
 
@@ -68,6 +161,11 @@ impl Terminal {
     #[must_use]
     pub const fn is_alternate_screen_active(&self) -> bool {
         self.alternate_active
+    }
+
+    #[must_use]
+    pub const fn modes(&self) -> TerminalModes {
+        self.modes
     }
 
     /// Switch screen buffers. The alternate buffer is optionally cleared on
@@ -157,6 +255,30 @@ mod tests {
         terminal.set_alternate_screen(false, false);
         assert_eq!(terminal.screen().cell(0, 0).unwrap().character, 'p');
         assert_eq!(terminal.scrollback().len(), 0);
+    }
+
+    #[test]
+    fn dec_private_modes_switch_alternate_screen_mid_stream() {
+        let mut terminal = Terminal::new(12, 2, 8).unwrap();
+        terminal.feed_str("primary");
+        terminal.feed_str("\x1b[?1049halt-screen\x1b[?1049l-restored");
+
+        assert!(!terminal.is_alternate_screen_active());
+        assert_eq!(terminal.screen().cell(0, 0).unwrap().character, 'p');
+        assert_eq!(terminal.screen().cell(7, 0).unwrap().character, '-');
+        assert_eq!(terminal.modes().cursor_visible, true);
+    }
+
+    #[test]
+    fn dec_private_input_modes_are_exposed_to_frontend() {
+        let mut terminal = Terminal::new(12, 2, 8).unwrap();
+        terminal.feed_str("\x1b[?1h\x1b[?2004h\x1b[?1002h\x1b[?1006h");
+
+        let modes = terminal.modes();
+        assert!(modes.application_cursor_keys);
+        assert!(modes.bracketed_paste);
+        assert!(modes.sgr_mouse);
+        assert_eq!(modes.mouse_tracking, MouseTracking::ButtonMotion);
     }
 
     #[test]
