@@ -155,6 +155,7 @@ impl Screen {
             _ => (start + self.cursor.column, start + self.columns),
         };
         self.cells[from..to].fill(blank);
+        self.normalize_row_glyphs(self.cursor.row);
     }
 
     pub fn erase_display(&mut self, mode: u16) {
@@ -169,6 +170,7 @@ impl Screen {
             _ => {
                 let start = self.cursor.row * self.columns + self.cursor.column;
                 self.cells[start..].fill(blank);
+                self.normalize_row_glyphs(self.cursor.row);
             }
         }
     }
