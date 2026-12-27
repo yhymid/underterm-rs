@@ -366,7 +366,11 @@ impl Perform for Dispatcher<'_> {
             }
             'H' | 'f' => {
                 let row = Self::parameter(params, 0, 1).max(1) as usize - 1;
-                let row = if *self.origin_mode { scroll_top + row } else { row };
+                let row = if *self.origin_mode {
+                    scroll_top + row
+                } else {
+                    row
+                };
                 let column = Self::parameter(params, 1, 1).max(1) as usize - 1;
                 self.screen.set_cursor(column, row.min(vertical_max));
             }
