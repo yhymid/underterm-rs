@@ -38,6 +38,16 @@ Android is a later target, after the platform-independent core and Linux fronten
 6. Prefer safe Rust. Any required unsafe code must be isolated, documented and covered by tests.
 7. Do not remove the original C implementation until the Rust replacement has demonstrated equivalent behaviour for the relevant subsystem.
 
+## Local validation
+
+Run the same checks as CI from the workspace root:
+
+```sh
+cargo fmt --all -- --check
+cargo test --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked
+```
+
 ## Current status
 
 Implemented so far:
