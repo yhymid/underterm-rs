@@ -143,8 +143,12 @@ impl ShmBuffer {
             return Err(ShmBufferError::FrameSizeMismatch);
         }
 
-        let right = x.checked_add(width).ok_or(ShmBufferError::RegionOutOfBounds)?;
-        let bottom = y.checked_add(height).ok_or(ShmBufferError::RegionOutOfBounds)?;
+        let right = x
+            .checked_add(width)
+            .ok_or(ShmBufferError::RegionOutOfBounds)?;
+        let bottom = y
+            .checked_add(height)
+            .ok_or(ShmBufferError::RegionOutOfBounds)?;
         if right > self.width || bottom > self.height {
             return Err(ShmBufferError::RegionOutOfBounds);
         }
@@ -242,15 +246,10 @@ mod tests {
             .copy_from_slice(&[255, 0, 0, 255, 0, 255, 0, 255]);
         let mut buffer = ShmBuffer::new(2, 1, ShmFormat::Xrgb8888).unwrap();
 
-        buffer
-            .update_region_from_frame(&frame, 1, 0, 1, 1)
-            .unwrap();
+        buffer.update_region_from_frame(&frame, 1, 0, 1, 1).unwrap();
 
         assert_eq!(&buffer.bytes()[0..4], &[0, 0, 0, 0]);
-        assert_eq!(
-            &buffer.bytes()[4..8],
-            &0xff00_ff00_u32.to_ne_bytes()
-        );
+        assert_eq!(&buffer.bytes()[4..8], &0xff00_ff00_u32.to_ne_bytes());
     }
 
     #[test]
