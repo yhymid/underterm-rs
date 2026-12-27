@@ -644,6 +644,13 @@ mod tests {
         deleted.delete_chars(1);
         assert!(!deleted.cell(0, 0).unwrap().continuation);
         assert_eq!(deleted.cell(0, 0).unwrap().character, ' ');
+
+        let mut resized = Screen::new(4, 1).unwrap();
+        resized.set_cursor(2, 0);
+        resized.put_char('界');
+        resized.resize(3, 1).unwrap();
+        assert_eq!(resized.cell(2, 0).unwrap().character, ' ');
+        assert!(!resized.cell(2, 0).unwrap().continuation);
     }
 
     #[test]
