@@ -157,8 +157,7 @@ impl DamageTracker {
         };
         let clipped_right = right.min(self.width);
         let clipped_bottom = bottom.min(self.height);
-        let Some(mut incoming) =
-            DamageRect::new(x, y, clipped_right - x, clipped_bottom - y)
+        let Some(mut incoming) = DamageRect::new(x, y, clipped_right - x, clipped_bottom - y)
         else {
             return false;
         };
@@ -267,10 +266,7 @@ mod tests {
         let mut tracker = DamageTracker::new(12, 9, 4).unwrap();
         tracker.add(1, 1, 2, 2);
         tracker.mark_all();
-        assert_eq!(
-            tracker.take(),
-            vec![DamageRect::new(0, 0, 12, 9).unwrap()]
-        );
+        assert_eq!(tracker.take(), vec![DamageRect::new(0, 0, 12, 9).unwrap()]);
         assert!(tracker.is_empty());
     }
 }
