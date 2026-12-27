@@ -33,6 +33,8 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add '*.rs' Cargo.lock
             git commit -m "style: format Rust sources"
+            git fetch origin master
+            git rebase origin/master
             git push
           fi
       - name: Check formatting
