@@ -1,4 +1,9 @@
 //! Safe shared-memory frame preparation for the Wayland frontend.
+//!
+//! This crate deliberately does not own a Wayland connection or protocol
+//! objects yet. It converts the renderer's tightly packed RGBA frame into the
+//! native-endian pixel layout required by `wl_shm` ARGB8888/XRGB8888 buffers.
+
 //! Buffer submission lifecycle is modelled separately in [`buffer_pool`], so a
 //! future protocol adapter can enforce compositor ownership without coupling
 //! the renderer to Wayland objects.
@@ -6,11 +11,6 @@
 pub mod buffer_pool;
 
 pub use buffer_pool::{BufferPool, BufferPoolError, BufferSlotState};
-
-//!
-//! This crate deliberately does not own a Wayland connection or protocol
-//! objects yet. It converts the renderer's tightly packed RGBA frame into the
-//! native-endian pixel layout required by `wl_shm` ARGB8888/XRGB8888 buffers.
 
 use underterm_renderer::Frame;
 
