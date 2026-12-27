@@ -327,8 +327,7 @@ impl Screen {
             if width > 1 {
                 let glyph_end = column.saturating_add(width);
                 let valid = glyph_end <= self.columns
-                    && (column + 1..glyph_end)
-                        .all(|next| self.cells[start + next].continuation);
+                    && (column + 1..glyph_end).all(|next| self.cells[start + next].continuation);
                 if valid {
                     column = glyph_end;
                     continue;
