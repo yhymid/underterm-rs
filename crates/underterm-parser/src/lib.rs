@@ -308,6 +308,44 @@ impl Perform for Dispatcher<'_> {
         }
     }
 
+    fn esc_dispatch(&mut self, intermediates: &[u8], ignore: bool, byte: u8) {
+        if ignore || !intermediates.is_empty() {
+            return;
+        }
+
+        match byte {
+            // DECSC / DECRC: save and restore cursor position.
+            b'7' => {
+                let position = self.screen.cursor();
+                *self.saved_cursor = Some((position.column, position.row));
+                self.screen.save_cursor();
+            }
+            b'8' => {
+                if let Some((column, row)) = *self.saved_cursor {
+                    self.screen.set_cursor(column, row);
+                } else {
+                    self.screen.restore_cursor();
+                }
+            }
+            // IND / NEL / RI.
+            b'D' => self.line_feed(),
+            b'E' => {
+                self.screen.carriage_return();
+                self.line_feed();
+            }
+            b'M' => {
+                let (top, _) = self.screen.scroll_region();
+                let cursor = self.screen.cursor();
+                if cursor.row == top {
+                    self.screen.scroll_region_down(1);
+                } else {
+                    self.screen.set_cursor(cursor.column, cursor.row.saturating_sub(1));
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: char) {
         if ignore {
             return;
