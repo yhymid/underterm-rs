@@ -21,6 +21,7 @@ pub struct TerminalParser {
     hyperlinks: HashMap<u32, String>,
     active_hyperlink: Option<u32>,
     next_hyperlink_id: u32,
+    scrolled_rows: Vec<Vec<underterm_core::Cell>>,
 }
 
 impl Default for TerminalParser {
@@ -41,6 +42,7 @@ impl TerminalParser {
             hyperlinks: HashMap::new(),
             active_hyperlink: None,
             next_hyperlink_id: 1,
+            scrolled_rows: Vec::new(),
         }
     }
 
@@ -55,6 +57,7 @@ impl TerminalParser {
             hyperlinks: &mut self.hyperlinks,
             active_hyperlink: &mut self.active_hyperlink,
             next_hyperlink_id: &mut self.next_hyperlink_id,
+            scrolled_rows: &mut self.scrolled_rows,
         };
         self.parser.advance(&mut performer, bytes);
     }
@@ -69,6 +72,11 @@ impl TerminalParser {
     pub fn hyperlink(&self, id: u32) -> Option<&str> {
         self.hyperlinks.get(&id).map(String::as_str)
     }
+
+    /// Drain rows displaced by primary-screen scrolling since the last call.
+    pub fn take_scrolled_rows(&mut self) -> Vec<Vec<underterm_core::Cell>> {
+        std::mem::take(&mut self.scrolled_rows)
+    }
 }
 
 struct Dispatcher<'a> {
@@ -80,9 +88,33 @@ struct Dispatcher<'a> {
     hyperlinks: &'a mut HashMap<u32, String>,
     active_hyperlink: &'a mut Option<u32>,
     next_hyperlink_id: &'a mut u32,
+    scrolled_rows: &'a mut Vec<Vec<underterm_core::Cell>>,
 }
 
 impl Dispatcher<'_> {
+    fn line_feed(&mut self) {
+        let (top, bottom) = self.screen.scroll_region();
+        if top == 0 && self.screen.cursor().row == bottom {
+            if let Some(row) = self.screen.row_cells(0) {
+                self.scrolled_rows.push(row.to_vec());
+            }
+        }
+        self.screen.line_feed();
+    }
+
+    fn scroll_up(&mut self, count: usize) {
+        let (top, bottom) = self.screen.scroll_region();
+        let count = count.min(bottom - top + 1);
+        for _ in 0..count {
+            if top == 0 {
+                if let Some(row) = self.screen.row_cells(0) {
+                    self.scrolled_rows.push(row.to_vec());
+                }
+            }
+            self.screen.scroll_region_up(1);
+        }
+    }
+
     fn parameter(params: &Params, index: usize, default: u16) -> u16 {
         params
             .iter()
@@ -226,7 +258,7 @@ impl Perform for Dispatcher<'_> {
             'X' => self.screen.erase_chars(first),
             'L' => self.screen.insert_lines(first),
             'M' => self.screen.delete_lines(first),
-            'S' => self.screen.scroll_region_up(first),
+            'S' => self.scroll_up(first),
             'T' => self.screen.scroll_region_down(first),
             'r' => {
                 let top = Self::parameter(params, 0, 1).max(1) as usize - 1;
