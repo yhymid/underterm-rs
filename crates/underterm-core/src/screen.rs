@@ -229,7 +229,9 @@ impl Screen {
 
     pub fn delete_chars(&mut self, count: usize) {
         let count = count.min(self.columns - self.cursor.column);
-        if count == 0 { return; }
+        if count == 0 {
+            return;
+        }
         let start = self.cursor.row * self.columns + self.cursor.column;
         let end = (self.cursor.row + 1) * self.columns;
         self.cells.copy_within(start + count..end, start);
