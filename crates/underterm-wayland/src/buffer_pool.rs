@@ -105,7 +105,11 @@ impl BufferPool {
 
     /// Abandon a rendering slot without submitting it.
     pub fn cancel(&mut self, index: usize) -> Result<(), BufferPoolError> {
-        self.transition(index, BufferSlotState::Rendering, BufferSlotState::Available)
+        self.transition(
+            index,
+            BufferSlotState::Rendering,
+            BufferSlotState::Available,
+        )
     }
 
     fn transition(
