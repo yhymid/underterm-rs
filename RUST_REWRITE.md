@@ -52,7 +52,7 @@ Implemented so far:
 - `underterm-parser`: incremental byte-stream VT parser using `vte`, cursor movement, erase/insert/delete operations, scrolling regions, semicolon/colon SGR colours, OSC 8 hyperlinks and resumable DEC private-mode events.
 - `underterm-scrollback`: bounded FIFO row history with soft-wrap metadata and configurable retention.
 - `underterm-session`: PTY creation, child process lifecycle, terminal environment and resize/input/output APIs.
-- `underterm-terminal`: primary/alternate screen orchestration, DEC modes, xterm key/paste/focus/mouse encoding, bounded scrollback capture, and ED3 scrollback clearing without erasing the visible screen.
+- `underterm-terminal`: primary/alternate screen orchestration, DEC modes, xterm key/paste/focus/mouse encoding, bounded scrollback capture, ED3 scrollback clearing, and RIS (`ESC c`) full reset of both screens, scrollback and terminal modes.
 - `underterm-renderer`: fontdue-backed CPU RGBA renderer with fallible frame allocation, indexed/true-colour palette, bounded glyph cache and common text rendition attributes.
 - `underterm-wayland`: checked shared-memory frame preparation, ARGB8888/XRGB8888 conversion, rectangular updates, bounded damage tracking and a protocol-independent buffer ownership state machine. This is not yet a Wayland protocol client or window backend.
 
