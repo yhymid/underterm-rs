@@ -223,12 +223,13 @@ mod tests {
         let mut screen = Screen::new(3, 2).unwrap();
         screen.put_char('A');
         screen.line_feed();
+        screen.carriage_return();
         screen.put_char('B');
         screen.line_feed();
 
         assert_eq!(screen.cell(0, 0).unwrap().character, 'B');
         assert_eq!(screen.cell(0, 1).unwrap().character, ' ');
-        assert_eq!(screen.cursor(), Cursor { column: 0, row: 1 });
+        assert_eq!(screen.cursor(), Cursor { column: 1, row: 1 });
     }
 
     #[test]
