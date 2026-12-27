@@ -437,6 +437,48 @@ mod tests {
     }
 
     #[test]
+    fn legacy_mouse_protocol_encodes_release_and_wheel_codes() {
+        let mut mouse = modes();
+        mouse.mouse_tracking = MouseTracking::Basic;
+        assert_eq!(
+            encode_mouse_event(
+                MouseEvent::Press {
+                    button: MouseButton::Left,
+                    x: 0,
+                    y: 0,
+                    modifiers: KeyModifiers::default()
+                },
+                mouse
+            ),
+            Some(vec![0x1b, b'[', b'M', 32, 33, 33])
+        );
+        assert_eq!(
+            encode_mouse_event(
+                MouseEvent::Release {
+                    button: MouseButton::Left,
+                    x: 0,
+                    y: 0,
+                    modifiers: KeyModifiers::default()
+                },
+                mouse
+            ),
+            Some(vec![0x1b, b'[', b'M', 35, 33, 33])
+        );
+        assert_eq!(
+            encode_mouse_event(
+                MouseEvent::Wheel {
+                    direction: WheelDirection::Up,
+                    x: 0,
+                    y: 0,
+                    modifiers: KeyModifiers::default()
+                },
+                mouse
+            ),
+            Some(vec![0x1b, b'[', b'M', 96, 33, 33])
+        );
+    }
+
+    #[test]
     fn mouse_tracking_mode_filters_motion_events() {
         let mut mouse = modes();
         mouse.mouse_tracking = MouseTracking::Basic;
