@@ -3,6 +3,8 @@
 //! The renderer owns no window-system resources. It produces an RGBA frame
 //! which a Wayland/X11 backend can copy into its native shared-memory buffer.
 
+use std::collections::HashMap;
+
 use fontdue::{Font, FontSettings};
 use underterm_core::{Attributes, Color, Screen};
 
@@ -97,6 +99,7 @@ pub struct Renderer {
     baseline: i32,
     default_foreground: [u8; 3],
     default_background: [u8; 3],
+    glyph_cache: HashMap<char, (fontdue::Metrics, Vec<u8>)>,
 }
 
 impl Renderer {
@@ -141,6 +144,7 @@ impl Renderer {
             baseline,
             default_foreground: [230, 230, 230],
             default_background: [16, 16, 16],
+            glyph_cache: HashMap::new(),
         })
     }
 
@@ -190,6 +194,9 @@ impl Renderer {
 
                 let mut background = self.resolve_color(cell.background, false);
                 let mut foreground = self.resolve_color(cell.foreground, true);
+                if cell.attributes.contains(Attributes::FAINT) {
+                    foreground = foreground.map(|channel| ((u16::from(channel) * 2) / 3) as u8);
+                }
                 if cell.attributes.contains(Attributes::INVERSE) {
                     std::mem::swap(&mut foreground, &mut background);
                 }
@@ -210,15 +217,31 @@ impl Renderer {
                     && cell.character != ' '
                     && !cell.character.is_control()
                 {
-                    let (metrics, bitmap) = self.font.rasterize(cell.character, self.font_size);
+                    if !self.glyph_cache.contains_key(&cell.character) {
+                        if self.glyph_cache.len() >= 4096 {
+                            self.glyph_cache.clear();
+                        }
+                        let glyph = self.font.rasterize(cell.character, self.font_size);
+                        self.glyph_cache.insert(cell.character, glyph);
+                    }
+                    let (metrics, bitmap) = self
+                        .glyph_cache
+                        .get(&cell.character)
+                        .expect("glyph inserted into cache");
                     let glyph_x = x as i32 + metrics.xmin;
                     let glyph_y = y as i32 + self.baseline - (metrics.height as i32 + metrics.ymin);
                     let bold = cell.attributes.contains(Attributes::BOLD);
+                    let italic = cell.attributes.contains(Attributes::ITALIC);
                     for glyph_row in 0..metrics.height {
+                        let skew = if italic {
+                            ((metrics.height - glyph_row) / 4) as i32
+                        } else {
+                            0
+                        };
                         for glyph_column in 0..metrics.width {
                             let alpha = bitmap[glyph_row * metrics.width + glyph_column];
                             if alpha != 0 {
-                                let px = glyph_x + glyph_column as i32;
+                                let px = glyph_x + glyph_column as i32 + skew;
                                 let py = glyph_y + glyph_row as i32;
                                 frame.blend_pixel(px, py, foreground, alpha);
                                 if bold {
