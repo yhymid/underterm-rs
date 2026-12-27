@@ -89,6 +89,16 @@ impl Terminal {
             }
             offset += consumed;
 
+            if self.parser.take_reset_request() {
+                self.primary.clear();
+                self.alternate.clear();
+                self.scrollback.clear();
+                self.alternate_active = false;
+                self.modes = TerminalModes::default();
+                self.parser.reset();
+                continue;
+            }
+
             let scrolled = self.parser.take_scrolled_rows();
             if !was_alternate {
                 for (cells, soft_wrapped) in scrolled {
@@ -243,6 +253,27 @@ impl Terminal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ris_resets_screens_scrollback_and_terminal_modes() {
+        let mut terminal = Terminal::new(4, 1, 8).unwrap();
+        terminal.feed_str("A\\r\\nB");
+        assert_eq!(terminal.scrollback().len(), 1);
+
+        terminal.feed_str("\\x1b[?1h\\x1b[?2004h\\x1b[?1049hALT");
+        assert!(terminal.is_alternate_screen_active());
+        assert!(terminal.modes().application_cursor_keys);
+        assert!(terminal.modes().bracketed_paste);
+
+        terminal.feed_str("\\x1bc");
+
+        assert!(!terminal.is_alternate_screen_active());
+        assert_eq!(terminal.scrollback().len(), 0);
+        assert_eq!(terminal.modes(), TerminalModes::default());
+        assert_eq!(terminal.screen().cell(0, 0).unwrap().character, ' ');
+        terminal.feed_str("R");
+        assert_eq!(terminal.screen().cell(0, 0).unwrap().character, 'R');
+    }
 
     #[test]
     fn primary_screen_scrolling_is_captured_in_history() {
