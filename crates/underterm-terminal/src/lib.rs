@@ -266,11 +266,11 @@ mod tests {
     #[test]
     fn erase_display_three_clears_history_without_erasing_visible_screen() {
         let mut terminal = Terminal::new(4, 1, 8).unwrap();
-        terminal.feed_str("A\\r\\nB");
+        terminal.feed_str("A\r\nB");
         assert_eq!(terminal.scrollback().len(), 1);
         assert_eq!(terminal.screen().cell(0, 0).unwrap().character, 'B');
 
-        terminal.feed_str("\\x1b[3J");
+        terminal.feed_str("\x1b[3J");
 
         assert!(terminal.scrollback().is_empty());
         assert_eq!(terminal.screen().cell(0, 0).unwrap().character, 'B');
