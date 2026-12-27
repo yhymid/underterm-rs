@@ -167,11 +167,7 @@ impl Renderer {
 
     /// Render into a caller-owned frame, reusing its allocation when dimensions
     /// are unchanged. This is the preferred path for a continuous event loop.
-    pub fn render_into(
-        &mut self,
-        screen: &Screen,
-        frame: &mut Frame,
-    ) -> Result<(), RendererError> {
+    pub fn render_into(&mut self, screen: &Screen, frame: &mut Frame) -> Result<(), RendererError> {
         let Some(width) = screen.columns().checked_mul(self.cell_width) else {
             return Err(RendererError::InvalidDimensions);
         };
