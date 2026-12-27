@@ -1,9 +1,1 @@
-*.o
-wlobj/
-xobj/
-config.h
-underterm
-underterm-x11
-tests/bin/
-android/obj/
-android/out/
+/target/
