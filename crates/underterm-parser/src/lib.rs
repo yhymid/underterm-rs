@@ -57,21 +57,8 @@ impl TerminalParser {
 
     /// Feed bytes received from a PTY or another terminal byte stream.
     pub fn advance(&mut self, screen: &mut Screen, bytes: &[u8]) {
-        let mut performer = self.dispatcher(screen);
-        self.parser.advance(&mut performer, bytes);
-    }
-
-    /// Advance until a DEC private mode transition is dispatched or the input
-    /// slice is exhausted. The returned byte count lets the owner switch
-    /// buffers before parsing the remaining output.
-    pub fn advance_until_mode_change(&mut self, screen: &mut Screen, bytes: &[u8]) -> usize {
-        let mut performer = self.dispatcher(screen);
-        self.parser
-            .advance_until_terminated(&mut performer, bytes)
-    }
-
-    fn dispatcher<'a>(&'a mut self, screen: &'a mut Screen) -> Dispatcher<'a> {
-        Dispatcher {
+        let parser = &mut self.parser;
+        let mut performer = Dispatcher {
             screen,
             saved_cursor: &mut self.saved_cursor,
             foreground: &mut self.foreground,
@@ -82,7 +69,28 @@ impl TerminalParser {
             next_hyperlink_id: &mut self.next_hyperlink_id,
             scrolled_rows: &mut self.scrolled_rows,
             mode_changes: &mut self.mode_changes,
-        }
+        };
+        parser.advance(&mut performer, bytes);
+    }
+
+    /// Advance until a DEC private mode transition is dispatched or the input
+    /// slice is exhausted. The returned byte count lets the owner switch
+    /// buffers before parsing the remaining output.
+    pub fn advance_until_mode_change(&mut self, screen: &mut Screen, bytes: &[u8]) -> usize {
+        let parser = &mut self.parser;
+        let mut performer = Dispatcher {
+            screen,
+            saved_cursor: &mut self.saved_cursor,
+            foreground: &mut self.foreground,
+            background: &mut self.background,
+            attributes: &mut self.attributes,
+            hyperlinks: &mut self.hyperlinks,
+            active_hyperlink: &mut self.active_hyperlink,
+            next_hyperlink_id: &mut self.next_hyperlink_id,
+            scrolled_rows: &mut self.scrolled_rows,
+            mode_changes: &mut self.mode_changes,
+        };
+        parser.advance_until_terminated(&mut performer, bytes)
     }
 
     /// Feed a UTF-8 string, useful for tests and text-oriented callers.
