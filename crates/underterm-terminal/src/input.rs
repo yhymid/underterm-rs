@@ -115,9 +115,7 @@ pub(super) fn encode_key(key: Key, modifiers: KeyModifiers, modes: TerminalModes
         }
         Key::Tab if modifiers.shift => {
             if modifiers.alt || modifiers.control {
-                output.extend_from_slice(
-                    format!("\x1b[1;{}Z", modifiers.parameter()).as_bytes(),
-                );
+                output.extend_from_slice(format!("\x1b[1;{}Z", modifiers.parameter()).as_bytes());
             } else {
                 output.extend_from_slice(b"\x1b[Z");
             }
