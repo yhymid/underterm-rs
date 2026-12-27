@@ -125,19 +125,78 @@ impl Dispatcher<'_> {
     }
 
     fn sgr(&mut self, params: &Params) {
-        let values: Vec<u16> = params
-            .iter()
-            .map(|group| group.first().copied().unwrap_or(0))
-            .collect();
-        let values = if values.is_empty() { vec![0] } else { values };
+        let groups: Vec<Vec<u16>> = params.iter().map(<[u16]>::to_vec).collect();
+        let groups = if groups.is_empty() {
+            vec![vec![0]]
+        } else {
+            groups
+        };
         let mut foreground = *self.foreground;
         let mut background = *self.background;
         let mut attributes = *self.attributes;
         let mut index = 0;
 
-        // SGR attributes are cumulative until explicitly reset.
-        while index < values.len() {
-            match values[index] {
+        // SGR parameters may be semicolon-separated or grouped with colons.
+        while index < groups.len() {
+            let group = &groups[index];
+            let code = group.first().copied().unwrap_or(0);
+
+            if code == 38 || code == 48 {
+                let color = if group.len() > 1 {
+                    match group[1] {
+                        5 if group.len() >= 3 => Some(Color::Indexed(group[2].min(255) as u8)),
+                        2 => {
+                            let component_start = if group.len() >= 6 && group[2] == 0 {
+                                3
+                            } else {
+                                2
+                            };
+                            (group.len() >= component_start + 3).then(|| Color::Rgb {
+                                r: group[component_start].min(255) as u8,
+                                g: group[component_start + 1].min(255) as u8,
+                                b: group[component_start + 2].min(255) as u8,
+                            })
+                        }
+                        _ => None,
+                    }
+                } else if index + 2 < groups.len()
+                    && groups[index + 1].first().copied() == Some(5)
+                {
+                    index += 2;
+                    Some(Color::Indexed(
+                        groups[index].first().copied().unwrap_or(0).min(255) as u8,
+                    ))
+                } else if index + 4 < groups.len()
+                    && groups[index + 1].first().copied() == Some(2)
+                {
+                    let red = groups[index + 2].first().copied().unwrap_or(0);
+                    let green = groups[index + 3].first().copied().unwrap_or(0);
+                    let blue = groups[index + 4].first().copied().unwrap_or(0);
+                    index += 4;
+                    Some(Color::Rgb {
+                        r: red.min(255) as u8,
+                        g: green.min(255) as u8,
+                        b: blue.min(255) as u8,
+                    })
+                } else {
+                    None
+                };
+
+                if let Some(color) = color {
+                    if code == 38 {
+                        foreground = color;
+                    } else {
+                        background = color;
+                    }
+                    if group.len() > 1 {
+                        // A colon group occupies one Params entry.
+                    }
+                }
+                index += 1;
+                continue;
+            }
+
+            match code {
                 0 => {
                     foreground = Color::Default;
                     background = Color::Default;
@@ -161,34 +220,12 @@ impl Dispatcher<'_> {
                 27 => attributes.remove(Attributes::INVERSE),
                 28 => attributes.remove(Attributes::HIDDEN),
                 29 => attributes.remove(Attributes::STRIKETHROUGH),
-                30..=37 => foreground = Color::Indexed((values[index] - 30) as u8),
+                30..=37 => foreground = Color::Indexed((code - 30) as u8),
                 39 => foreground = Color::Default,
-                40..=47 => background = Color::Indexed((values[index] - 40) as u8),
+                40..=47 => background = Color::Indexed((code - 40) as u8),
                 49 => background = Color::Default,
-                90..=97 => foreground = Color::Indexed((values[index] - 90 + 8) as u8),
-                100..=107 => background = Color::Indexed((values[index] - 100 + 8) as u8),
-                38 | 48 if index + 2 < values.len() && values[index + 1] == 5 => {
-                    let color = Color::Indexed(values[index + 2].min(255) as u8);
-                    if values[index] == 38 {
-                        foreground = color;
-                    } else {
-                        background = color;
-                    }
-                    index += 2;
-                }
-                38 | 48 if index + 4 < values.len() && values[index + 1] == 2 => {
-                    let color = Color::Rgb {
-                        r: values[index + 2].min(255) as u8,
-                        g: values[index + 3].min(255) as u8,
-                        b: values[index + 4].min(255) as u8,
-                    };
-                    if values[index] == 38 {
-                        foreground = color;
-                    } else {
-                        background = color;
-                    }
-                    index += 4;
-                }
+                90..=97 => foreground = Color::Indexed((code - 90 + 8) as u8),
+                100..=107 => background = Color::Indexed((code - 100 + 8) as u8),
                 _ => {}
             }
             index += 1;
@@ -382,6 +419,21 @@ mod tests {
         assert_eq!(screen.cell(0, 1).unwrap().character, 'C');
         assert_eq!(screen.cell(0, 2).unwrap().character, ' ');
         assert_eq!(screen.cell(0, 3).unwrap().character, 'D');
+    }
+
+    #[test]
+    fn parses_colon_separated_true_colour_sgr() {
+        let mut parser = TerminalParser::new();
+        let mut screen = Screen::new(4, 1).unwrap();
+        parser.advance_str(&mut screen, "\x1b[38:2::12:34:56mX");
+        assert_eq!(
+            screen.cell(0, 0).unwrap().foreground,
+            Color::Rgb {
+                r: 12,
+                g: 34,
+                b: 56
+            }
+        );
     }
 
     #[test]
