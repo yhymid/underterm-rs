@@ -14,7 +14,7 @@ This repository is a full Rust rewrite of [underterm](https://github.com/tarilka
 
 - `underterm-core`: screen grid, cells, cursor, scrolling regions and rendition state.
 - `underterm-parser`: incremental VT/ANSI parser, CSI/SGR dispatch, OSC 8 links and resumable DEC private-mode events.
-- `underterm-terminal`: primary/alternate screen orchestration, DEC mode application and scrollback integration.
+- `underterm-terminal`: primary/alternate screen orchestration, DEC mode application, bounded scrollback integration and xterm keyboard/paste/focus input encoding.
 - `underterm-scrollback`: bounded history storage and logical-line reflow.
 - `underterm-session`: PTY creation and child-process lifecycle.
 - `underterm-renderer`: CPU glyph rasterization and frame composition.
@@ -43,13 +43,13 @@ Implemented so far:
 - `underterm-parser`: incremental byte-stream VT parser using `vte`, cursor movement, erase/insert/delete operations, scrolling regions, semicolon/colon SGR colours, OSC 8 hyperlinks and resumable DEC private-mode events.
 - `underterm-scrollback`: bounded FIFO row history with soft-wrap metadata and configurable retention.
 - `underterm-session`: PTY creation, child process lifecycle, terminal environment and resize/input/output APIs.
-- `underterm-terminal`: primary/alternate screen orchestration, automatic DEC 47/1047/1049 switching, application cursor/wrap/cursor visibility/bracketed-paste/focus/mouse mode state, and bounded scrollback capture with soft-wrap metadata.
+- `underterm-terminal`: primary/alternate screen orchestration, automatic DEC 47/1047/1049 switching, origin/cursor/wrap modes, application cursor, bracketed paste, focus/mouse mode state, xterm key encoding and bounded scrollback capture with soft-wrap metadata.
 - `underterm-renderer`: fontdue-backed CPU RGBA renderer, indexed/true-colour palette, bounded glyph cache and common text rendition attributes.
 - GitHub Actions checks formatting, tests and Clippy on `master` (all current Rust workspace tests pass).
 
 Still missing before this can be called a terminal emulator:
 - PTY signal handling, robust child shutdown/reaping and asynchronous I/O integration.
-- Full VT/DEC private-mode coverage (origin mode, synchronized output and additional mode interactions remain incomplete).
+- Full VT/DEC private-mode coverage (synchronized output and additional mode interactions remain incomplete).
 - Logical-line scrollback reflow and compression. Basic primary-screen scrollback capture is now integrated; alternate-screen output is excluded.
 - System font discovery, shaping/ligatures, grapheme clusters and renderer integration/performance tuning.
 - Native Wayland and X11 frontends.
