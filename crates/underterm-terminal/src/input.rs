@@ -466,10 +466,18 @@ mod tests {
             None
         );
         mouse.mouse_tracking = MouseTracking::AnyMotion;
-        assert!(encode_mouse_event(
-            MouseEvent::Motion { button: None, x: 0, y: 0, modifiers: KeyModifiers::default() },
-            mouse
-        ).is_some());
+        assert!(
+            encode_mouse_event(
+                MouseEvent::Motion {
+                    button: None,
+                    x: 0,
+                    y: 0,
+                    modifiers: KeyModifiers::default()
+                },
+                mouse
+            )
+            .is_some()
+        );
     }
 
     #[test]
