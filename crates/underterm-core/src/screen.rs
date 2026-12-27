@@ -89,6 +89,7 @@ impl Screen {
             self.cursor.row += 1;
         } else {
             self.scroll_up(1);
+            self.cursor.row = self.rows - 1;
         }
     }
 
