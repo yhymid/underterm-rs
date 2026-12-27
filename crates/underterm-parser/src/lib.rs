@@ -370,7 +370,8 @@ mod tests {
         parser.advance_str(&mut screen, "X");
         assert_eq!(screen.cell(2, 1).unwrap().character, 'X');
     }
-}
+
+
     #[test]
     fn osc8_hyperlinks_are_attached_to_cells_and_can_be_closed() {
         let mut parser = TerminalParser::new();
@@ -384,4 +385,4 @@ mod tests {
         assert_eq!(parser.hyperlink(link_id), Some("https://example.com"));
         assert_eq!(screen.cell(7, 0).unwrap().hyperlink, None);
     }
-
+}
