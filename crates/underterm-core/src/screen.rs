@@ -15,11 +15,8 @@ pub enum ScreenError {
     ZeroDimensions,
 }
 
-/// A rectangular terminal grid with a cursor and basic line operations.
-///
-/// This is the first Rust core milestone, not yet a VT/ANSI implementation.
-/// Escape-sequence parsing, scrollback, alternate screens and terminal modes
-/// will be layered on top of this model.
+/// A rectangular terminal grid with cursor, rendition and basic erase/scroll
+/// operations. VT parsing and scrollback storage live in separate crates.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Screen {
     columns: usize,
