@@ -108,25 +108,27 @@ impl Screen {
     }
 
     pub fn erase_line(&mut self, mode: u16) {
+        let blank = blank;
         let start = self.cursor.row * self.columns;
         let (from, to) = match mode {
             1 => (start, start + self.cursor.column + 1),
             2 => (start, start + self.columns),
             _ => (start + self.cursor.column, start + self.columns),
         };
-        self.cells[from..to].fill(self.blank_cell());
+        self.cells[from..to].fill(blank);
     }
 
     pub fn erase_display(&mut self, mode: u16) {
+        let blank = self.blank_cell();
         match mode {
             1 => {
                 let end = self.cursor.row * self.columns + self.cursor.column + 1;
-                self.cells[..end].fill(self.blank_cell());
+                self.cells[..end].fill(blank);
             }
-            2 | 3 => self.cells.fill(self.blank_cell()),
+            2 | 3 => self.cells.fill(blank),
             _ => {
                 let start = self.cursor.row * self.columns + self.cursor.column;
-                self.cells[start..].fill(self.blank_cell());
+                self.cells[start..].fill(blank);
             }
         }
     }
@@ -186,8 +188,9 @@ impl Screen {
         let width = self.columns;
         let start = self.scroll_top * width;
         let end = (self.scroll_bottom + 1) * width;
+        let blank = self.blank_cell();
         self.cells.copy_within(start + count * width..end, start);
-        self.cells[end - count * width..end].fill(self.blank_cell());
+        self.cells[end - count * width..end].fill(blank);
     }
 
     pub fn scroll_region_down(&mut self, count: usize) {
@@ -199,9 +202,10 @@ impl Screen {
         let width = self.columns;
         let start = self.scroll_top * width;
         let end = (self.scroll_bottom + 1) * width;
+        let blank = self.blank_cell();
         self.cells
             .copy_within(start..end - count * width, start + count * width);
-        self.cells[start..start + count * width].fill(self.blank_cell());
+        self.cells[start..start + count * width].fill(blank);
     }
 
     pub fn insert_lines(&mut self, count: usize) {
@@ -229,8 +233,9 @@ impl Screen {
         }
         let start = self.cursor.row * self.columns + self.cursor.column;
         let end = (self.cursor.row + 1) * self.columns;
+        let blank = self.blank_cell();
         self.cells.copy_within(start..end - count, start + count);
-        self.cells[start..start + count].fill(self.blank_cell());
+        self.cells[start..start + count].fill(blank);
         self.wrap_pending = false;
     }
 
@@ -241,15 +246,17 @@ impl Screen {
         }
         let start = self.cursor.row * self.columns + self.cursor.column;
         let end = (self.cursor.row + 1) * self.columns;
+        let blank = self.blank_cell();
         self.cells.copy_within(start + count..end, start);
-        self.cells[end - count..end].fill(self.blank_cell());
+        self.cells[end - count..end].fill(blank);
         self.wrap_pending = false;
     }
 
     pub fn erase_chars(&mut self, count: usize) {
         let count = count.min(self.columns - self.cursor.column);
         let start = self.cursor.row * self.columns + self.cursor.column;
-        self.cells[start..start + count].fill(self.blank_cell());
+        let blank = self.blank_cell();
+        self.cells[start..start + count].fill(blank);
         self.wrap_pending = false;
     }
 
@@ -335,6 +342,7 @@ impl Screen {
         }
 
         let index = row * self.columns + column;
+        let blank = self.blank_cell();
         if self.cells[index].continuation {
             let mut leading = column;
             while leading > 0 && self.cells[row * self.columns + leading].continuation {
@@ -347,7 +355,7 @@ impl Screen {
         } else {
             let width = usize::from(self.cells[index].width.max(1));
             let end = (column + width).min(self.columns);
-            self.cells[index..row * self.columns + end].fill(self.blank_cell());
+            self.cells[index..row * self.columns + end].fill(blank);
         }
     }
 
