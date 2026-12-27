@@ -198,6 +198,18 @@ impl Perform for Dispatcher<'_> {
             }
             'J' => self.screen.erase_display(Self::parameter(params, 0, 0)),
             'K' => self.screen.erase_line(Self::parameter(params, 0, 0)),
+            '@' => self.screen.insert_chars(first),
+            'P' => self.screen.delete_chars(first),
+            'X' => self.screen.erase_chars(first),
+            'L' => self.screen.insert_lines(first),
+            'M' => self.screen.delete_lines(first),
+            'S' => self.screen.scroll_region_up(first),
+            'T' => self.screen.scroll_region_down(first),
+            'r' => {
+                let top = Self::parameter(params, 0, 1).max(1) as usize - 1;
+                let bottom = Self::parameter(params, 1, self.screen.rows() as u16).max(1) as usize - 1;
+                self.screen.set_scroll_region(top, bottom);
+            }
             'm' => self.sgr(params),
             's' => {
                 let position = self.screen.cursor();
@@ -248,6 +260,32 @@ mod tests {
         assert_eq!(screen.cell(1, 0).unwrap().character, 'b');
         assert_eq!(screen.cell(1, 2), None);
         assert_eq!(screen.cell(1, 1).unwrap().character, ' ');
+    }
+
+    #[test]
+    fn parses_insert_delete_and_erase_character_sequences() {
+        let mut parser = TerminalParser::new();
+        let mut screen = Screen::new(8, 2).unwrap();
+        parser.advance_str(&mut screen, "ABCDE\\x1b[2G\\x1b[2@");
+        assert_eq!(screen.cell(1, 0).unwrap().character, ' ');
+        assert_eq!(screen.cell(3, 0).unwrap().character, 'B');
+        parser.advance_str(&mut screen, "\\x1b[2P");
+        assert_eq!(screen.cell(1, 0).unwrap().character, 'B');
+        parser.advance_str(&mut screen, "\\x1b[2X");
+        assert_eq!(screen.cell(1, 0).unwrap().character, ' ');
+        assert_eq!(screen.cell(2, 0).unwrap().character, ' ');
+    }
+
+    #[test]
+    fn parses_scrolling_region_and_scroll_commands() {
+        let mut parser = TerminalParser::new();
+        let mut screen = Screen::new(4, 4).unwrap();
+        parser.advance_str(&mut screen, "A\\r\\nB\\r\\nC\\r\\nD");
+        parser.advance_str(&mut screen, "\\x1b[2;3r\\x1b[3;1H\\x1b[S");
+        assert_eq!(screen.cell(0, 0).unwrap().character, 'A');
+        assert_eq!(screen.cell(0, 1).unwrap().character, 'C');
+        assert_eq!(screen.cell(0, 2).unwrap().character, ' ');
+        assert_eq!(screen.cell(0, 3).unwrap().character, 'D');
     }
 
     #[test]
