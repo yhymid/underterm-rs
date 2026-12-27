@@ -47,10 +47,30 @@ pub enum WheelDirection {
 /// Mouse input event in zero-based cell coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MouseEvent {
-    Press { button: MouseButton, x: u16, y: u16, modifiers: KeyModifiers },
-    Release { button: MouseButton, x: u16, y: u16, modifiers: KeyModifiers },
-    Motion { button: Option<MouseButton>, x: u16, y: u16, modifiers: KeyModifiers },
-    Wheel { direction: WheelDirection, x: u16, y: u16, modifiers: KeyModifiers },
+    Press {
+        button: MouseButton,
+        x: u16,
+        y: u16,
+        modifiers: KeyModifiers,
+    },
+    Release {
+        button: MouseButton,
+        x: u16,
+        y: u16,
+        modifiers: KeyModifiers,
+    },
+    Motion {
+        button: Option<MouseButton>,
+        x: u16,
+        y: u16,
+        modifiers: KeyModifiers,
+    },
+    Wheel {
+        direction: WheelDirection,
+        x: u16,
+        y: u16,
+        modifiers: KeyModifiers,
+    },
 }
 
 /// Xterm modifier state. The encoded parameter is 1 + Shift + 2*Alt + 4*Ctrl.
@@ -152,24 +172,64 @@ pub(super) fn encode_mouse_event(event: MouseEvent, modes: TerminalModes) -> Opt
     }
 
     let (mut code, x, y, modifiers, is_release, is_motion, is_wheel) = match event {
-        MouseEvent::Press { button, x, y, modifiers } => {
-            (mouse_button_code(button), x, y, modifiers, false, false, false)
-        }
-        MouseEvent::Release { button, x, y, modifiers } => {
-            (mouse_button_code(button), x, y, modifiers, true, false, false)
-        }
-        MouseEvent::Motion { button, x, y, modifiers } => {
+        MouseEvent::Press {
+            button,
+            x,
+            y,
+            modifiers,
+        } => (
+            mouse_button_code(button),
+            x,
+            y,
+            modifiers,
+            false,
+            false,
+            false,
+        ),
+        MouseEvent::Release {
+            button,
+            x,
+            y,
+            modifiers,
+        } => (
+            mouse_button_code(button),
+            x,
+            y,
+            modifiers,
+            true,
+            false,
+            false,
+        ),
+        MouseEvent::Motion {
+            button,
+            x,
+            y,
+            modifiers,
+        } => {
             let code = button.map_or(3, mouse_button_code);
             (code, x, y, modifiers, false, true, false)
         }
-        MouseEvent::Wheel { direction, x, y, modifiers } => {
+        MouseEvent::Wheel {
+            direction,
+            x,
+            y,
+            modifiers,
+        } => {
             let button = match direction {
                 WheelDirection::Up => MouseButton::WheelUp,
                 WheelDirection::Down => MouseButton::WheelDown,
                 WheelDirection::Left => MouseButton::WheelLeft,
                 WheelDirection::Right => MouseButton::WheelRight,
             };
-            (mouse_button_code(button), x, y, modifiers, false, false, true)
+            (
+                mouse_button_code(button),
+                x,
+                y,
+                modifiers,
+                false,
+                false,
+                true,
+            )
         }
     };
 
@@ -321,21 +381,36 @@ mod tests {
         let modifiers = KeyModifiers::default();
         assert_eq!(
             encode_mouse_event(
-                MouseEvent::Press { button: MouseButton::Left, x: 0, y: 1, modifiers },
+                MouseEvent::Press {
+                    button: MouseButton::Left,
+                    x: 0,
+                    y: 1,
+                    modifiers,
+                },
                 mouse
             ),
             Some(b"\\x1b[<0;1;2M".to_vec())
         );
         assert_eq!(
             encode_mouse_event(
-                MouseEvent::Release { button: MouseButton::Left, x: 0, y: 1, modifiers },
+                MouseEvent::Release {
+                    button: MouseButton::Left,
+                    x: 0,
+                    y: 1,
+                    modifiers,
+                },
                 mouse
             ),
             Some(b"\\x1b[<0;1;2m".to_vec())
         );
         assert_eq!(
             encode_mouse_event(
-                MouseEvent::Motion { button: Some(MouseButton::Left), x: 2, y: 3, modifiers },
+                MouseEvent::Motion {
+                    button: Some(MouseButton::Left),
+                    x: 2,
+                    y: 3,
+                    modifiers,
+                },
                 mouse
             ),
             Some(b"\\x1b[<32;3;4M".to_vec())
@@ -348,7 +423,12 @@ mod tests {
         mouse.mouse_tracking = MouseTracking::Basic;
         assert_eq!(
             encode_mouse_event(
-                MouseEvent::Motion { button: None, x: 0, y: 0, modifiers: KeyModifiers::default() },
+                MouseEvent::Motion {
+                    button: None,
+                    x: 0,
+                    y: 0,
+                    modifiers: KeyModifiers::default(),
+                },
                 mouse
             ),
             None
