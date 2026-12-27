@@ -31,6 +31,7 @@ pub struct TerminalParser {
     scrolled_rows: Vec<(Vec<underterm_core::Cell>, bool)>,
     mode_changes: Vec<ModeChange>,
     clear_scrollback: bool,
+    reset_requested: bool,
     origin_mode: bool,
 }
 
@@ -55,6 +56,7 @@ impl TerminalParser {
             scrolled_rows: Vec::new(),
             mode_changes: Vec::new(),
             clear_scrollback: false,
+            reset_requested: false,
             origin_mode: false,
         }
     }
@@ -74,6 +76,7 @@ impl TerminalParser {
             scrolled_rows: &mut self.scrolled_rows,
             mode_changes: &mut self.mode_changes,
             clear_scrollback: &mut self.clear_scrollback,
+            reset_requested: &mut self.reset_requested,
             origin_mode: &mut self.origin_mode,
         };
         parser.advance(&mut performer, bytes);
@@ -125,6 +128,28 @@ impl TerminalParser {
     pub fn take_clear_scrollback(&mut self) -> bool {
         std::mem::take(&mut self.clear_scrollback)
     }
+
+    /// Return and clear a pending full terminal reset request (RIS).
+    pub fn take_reset_request(&mut self) -> bool {
+        std::mem::take(&mut self.reset_requested)
+    }
+
+    /// Reset parser state after the owning terminal applies RIS semantics.
+    pub fn reset(&mut self) {
+        self.parser = vte::Parser::new();
+        self.saved_cursor = None;
+        self.foreground = Color::Default;
+        self.background = Color::Default;
+        self.attributes = Attributes::empty();
+        self.hyperlinks.clear();
+        self.active_hyperlink = None;
+        self.next_hyperlink_id = 1;
+        self.scrolled_rows.clear();
+        self.mode_changes.clear();
+        self.clear_scrollback = false;
+        self.reset_requested = false;
+        self.origin_mode = false;
+    }
 }
 
 struct Dispatcher<'a> {
@@ -139,6 +164,7 @@ struct Dispatcher<'a> {
     scrolled_rows: &'a mut Vec<(Vec<underterm_core::Cell>, bool)>,
     mode_changes: &'a mut Vec<ModeChange>,
     clear_scrollback: &'a mut bool,
+    reset_requested: &'a mut bool,
     origin_mode: &'a mut bool,
 }
 
@@ -343,6 +369,8 @@ impl Perform for Dispatcher<'_> {
                         .set_cursor(cursor.column, cursor.row.saturating_sub(1));
                 }
             }
+            // RIS: the owner resets both screen buffers and session modes.
+            b'c' => *self.reset_requested = true,
             _ => {}
         }
     }
@@ -509,7 +537,7 @@ impl Perform for Dispatcher<'_> {
     fn unhook(&mut self) {}
 
     fn terminated(&self) -> bool {
-        !self.mode_changes.is_empty()
+        !self.mode_changes.is_empty() || *self.reset_requested
     }
 }
 
