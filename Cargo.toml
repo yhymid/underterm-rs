@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/underterm-core", "crates/underterm-parser", "crates/underterm-scrollback"]
+members = ["crates/underterm-core", "crates/underterm-parser", "crates/underterm-scrollback", "crates/underterm-session"]
 
 [workspace.package]
 edition = "2024"
