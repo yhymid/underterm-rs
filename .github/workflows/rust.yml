@@ -25,12 +25,9 @@ jobs:
         with:
           components: rustfmt, clippy
       - name: Enforce Rust-only source tree
+        shell: bash
         run: |
-          if git ls-files | grep -Ei '(^|/)(Makefile|GNUmakefile|CMakeLists\\.txt|meson\\.build|config\\.mk)$|\\.(c|h|cc|cpp|cxx|hpp|hh|m|mm)      - name: Test
-        run: cargo test --workspace --all-targets --locked
-      - name: Lint
-        run: cargo clippy --workspace --all-targets --locked
-; then
+          if git ls-files | grep -Ei '(^|/)(Makefile|GNUmakefile|CMakeLists[.]txt|meson[.]build|config[.]mk)$|[.](c|h|cc|cpp|cxx|hpp|hh|m|mm)$'; then
             echo "C/C++ source or legacy native build files are not allowed on rust-rewrite."
             exit 1
           fi
