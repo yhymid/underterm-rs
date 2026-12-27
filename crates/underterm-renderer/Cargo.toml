@@ -8,7 +8,6 @@ rust-version.workspace = true
 
 [dependencies]
 fontdue = "0.9"
-fontdb = "0.16"
 underterm-core = { path = "../underterm-core" }
 
 [lints]
