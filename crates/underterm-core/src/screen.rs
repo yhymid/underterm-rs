@@ -163,7 +163,7 @@ impl Screen {
     /// Set the inclusive vertical scrolling region. Invalid or inverted
     /// regions are ignored; a valid region homes the cursor to its origin.
     pub fn set_scroll_region(&mut self, top: usize, bottom: usize) {
-        if top < bottom && bottom < self.rows {
+        if top <= bottom && bottom < self.rows {
             self.scroll_top = top;
             self.scroll_bottom = bottom;
             self.set_cursor(0, 0);
@@ -198,15 +198,19 @@ impl Screen {
 
     pub fn insert_lines(&mut self, count: usize) {
         if (self.scroll_top..=self.scroll_bottom).contains(&self.cursor.row) {
-            let old_bottom = self.scroll_bottom;
-            self.scroll_bottom = old_bottom;
+            let saved_top = self.scroll_top;
+            self.scroll_top = self.cursor.row;
             self.scroll_region_down(count);
+            self.scroll_top = saved_top;
         }
     }
 
     pub fn delete_lines(&mut self, count: usize) {
         if (self.scroll_top..=self.scroll_bottom).contains(&self.cursor.row) {
+            let saved_top = self.scroll_top;
+            self.scroll_top = self.cursor.row;
             self.scroll_region_up(count);
+            self.scroll_top = saved_top;
         }
     }
 
@@ -474,7 +478,9 @@ mod tests {
     #[test]
     fn character_insert_delete_and_erase_are_bounded_to_row() {
         let mut screen = Screen::new(5, 2).unwrap();
-        for ch in ['A', 'B', 'C', 'D', 'E'] { screen.put_char(ch); }
+        for ch in ['A', 'B', 'C', 'D', 'E'] {
+            screen.put_char(ch);
+        }
         screen.set_cursor(1, 0);
         screen.insert_chars(2);
         assert_eq!(screen.cell(1, 0).unwrap().character, ' ');
