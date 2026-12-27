@@ -257,15 +257,15 @@ mod tests {
     #[test]
     fn ris_resets_screens_scrollback_and_terminal_modes() {
         let mut terminal = Terminal::new(4, 1, 8).unwrap();
-        terminal.feed_str("A\\r\\nB");
+        terminal.feed_str("A\r\nB");
         assert_eq!(terminal.scrollback().len(), 1);
 
-        terminal.feed_str("\\x1b[?1h\\x1b[?2004h\\x1b[?1049hALT");
+        terminal.feed_str("\x1b[?1h\x1b[?2004h\x1b[?1049hALT");
         assert!(terminal.is_alternate_screen_active());
         assert!(terminal.modes().application_cursor_keys);
         assert!(terminal.modes().bracketed_paste);
 
-        terminal.feed_str("\\x1bc");
+        terminal.feed_str("\x1bc");
 
         assert!(!terminal.is_alternate_screen_active());
         assert_eq!(terminal.scrollback().len(), 0);
