@@ -30,6 +30,7 @@ pub struct TerminalParser {
     next_hyperlink_id: u32,
     scrolled_rows: Vec<(Vec<underterm_core::Cell>, bool)>,
     mode_changes: Vec<ModeChange>,
+    clear_scrollback: bool,
     origin_mode: bool,
 }
 
@@ -53,6 +54,7 @@ impl TerminalParser {
             next_hyperlink_id: 1,
             scrolled_rows: Vec::new(),
             mode_changes: Vec::new(),
+            clear_scrollback: false,
             origin_mode: false,
         }
     }
@@ -71,6 +73,7 @@ impl TerminalParser {
             next_hyperlink_id: &mut self.next_hyperlink_id,
             scrolled_rows: &mut self.scrolled_rows,
             mode_changes: &mut self.mode_changes,
+            clear_scrollback: &mut self.clear_scrollback,
             origin_mode: &mut self.origin_mode,
         };
         parser.advance(&mut performer, bytes);
@@ -116,6 +119,11 @@ impl TerminalParser {
     pub fn take_mode_changes(&mut self) -> Vec<ModeChange> {
         std::mem::take(&mut self.mode_changes)
     }
+
+    /// Return and clear the pending request to erase saved scrollback rows.
+    pub fn take_clear_scrollback(&mut self) -> bool {
+        std::mem::take(&mut self.clear_scrollback)
+    }
 }
 
 struct Dispatcher<'a> {
@@ -129,6 +137,7 @@ struct Dispatcher<'a> {
     next_hyperlink_id: &'a mut u32,
     scrolled_rows: &'a mut Vec<(Vec<underterm_core::Cell>, bool)>,
     mode_changes: &'a mut Vec<ModeChange>,
+    clear_scrollback: &'a mut bool,
     origin_mode: &'a mut bool,
 }
 
@@ -374,7 +383,14 @@ impl Perform for Dispatcher<'_> {
                 let column = Self::parameter(params, 1, 1).max(1) as usize - 1;
                 self.screen.set_cursor(column, row.min(vertical_max));
             }
-            'J' => self.screen.erase_display(Self::parameter(params, 0, 0)),
+            'J' => {
+                let mode = Self::parameter(params, 0, 0);
+                if mode == 3 {
+                    *self.clear_scrollback = true;
+                } else {
+                    self.screen.erase_display(mode);
+                }
+            },
             'K' => self.screen.erase_line(Self::parameter(params, 0, 0)),
             '@' => self.screen.insert_chars(first),
             'P' => self.screen.delete_chars(first),
