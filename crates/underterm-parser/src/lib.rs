@@ -207,7 +207,8 @@ impl Perform for Dispatcher<'_> {
             'T' => self.screen.scroll_region_down(first),
             'r' => {
                 let top = Self::parameter(params, 0, 1).max(1) as usize - 1;
-                let bottom = Self::parameter(params, 1, self.screen.rows() as u16).max(1) as usize - 1;
+                let bottom =
+                    Self::parameter(params, 1, self.screen.rows() as u16).max(1) as usize - 1;
                 self.screen.set_scroll_region(top, bottom);
             }
             'm' => self.sgr(params),
