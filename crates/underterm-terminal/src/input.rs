@@ -448,7 +448,7 @@ mod tests {
                     button: None,
                     x: 0,
                     y: 0,
-                    modifiers: KeyModifiers::default(),
+                    modifiers: KeyModifiers::default()
                 },
                 mouse
             ),
