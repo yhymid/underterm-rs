@@ -72,6 +72,20 @@ impl Screen {
     }
 
     #[must_use]
+    pub const fn scroll_region(&self) -> (usize, usize) {
+        (self.scroll_top, self.scroll_bottom)
+    }
+
+    #[must_use]
+    pub fn row_cells(&self, row: usize) -> Option<&[Cell]> {
+        if row >= self.rows {
+            return None;
+        }
+        let start = row * self.columns;
+        self.cells.get(start..start + self.columns)
+    }
+
+    #[must_use]
     pub const fn cursor(&self) -> Cursor {
         self.cursor
     }
