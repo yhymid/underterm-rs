@@ -99,6 +99,7 @@ impl TerminalParser {
             scrolled_rows: &mut self.scrolled_rows,
             mode_changes: &mut self.mode_changes,
             clear_scrollback: &mut self.clear_scrollback,
+            reset_requested: &mut self.reset_requested,
             origin_mode: &mut self.origin_mode,
         };
         parser.advance_until_terminated(&mut performer, bytes)
