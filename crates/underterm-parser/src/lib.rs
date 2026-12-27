@@ -4,6 +4,8 @@
 //! escape sequence or UTF-8 character. It intentionally dispatches into the
 //! platform-independent screen model.
 
+use std::collections::HashMap;
+
 use underterm_core::{Attributes, Color, Screen};
 use vte::{Params, Perform};
 
@@ -14,6 +16,9 @@ pub struct TerminalParser {
     foreground: Color,
     background: Color,
     attributes: Attributes,
+    hyperlinks: HashMap<u32, String>,
+    active_hyperlink: Option<u32>,
+    next_hyperlink_id: u32,
 }
 
 impl Default for TerminalParser {
@@ -31,6 +36,9 @@ impl TerminalParser {
             foreground: Color::Default,
             background: Color::Default,
             attributes: Attributes::empty(),
+            hyperlinks: HashMap::new(),
+            active_hyperlink: None,
+            next_hyperlink_id: 1,
         }
     }
 
@@ -42,6 +50,9 @@ impl TerminalParser {
             foreground: &mut self.foreground,
             background: &mut self.background,
             attributes: &mut self.attributes,
+            hyperlinks: &mut self.hyperlinks,
+            active_hyperlink: &mut self.active_hyperlink,
+            next_hyperlink_id: &mut self.next_hyperlink_id,
         };
         self.parser.advance(&mut performer, bytes);
     }
@@ -49,6 +60,12 @@ impl TerminalParser {
     /// Feed a UTF-8 string, useful for tests and text-oriented callers.
     pub fn advance_str(&mut self, screen: &mut Screen, text: &str) {
         self.advance(screen, text.as_bytes());
+    }
+
+    /// Resolve a hyperlink identifier stored in a screen cell.
+    #[must_use]
+    pub fn hyperlink(&self, id: u32) -> Option<&str> {
+        self.hyperlinks.get(&id).map(String::as_str)
     }
 }
 
@@ -58,6 +75,9 @@ struct Dispatcher<'a> {
     foreground: &'a mut Color,
     background: &'a mut Color,
     attributes: &'a mut Attributes,
+    hyperlinks: &'a mut HashMap<u32, String>,
+    active_hyperlink: &'a mut Option<u32>,
+    next_hyperlink_id: &'a mut u32,
 }
 
 impl Dispatcher<'_> {
@@ -151,6 +171,7 @@ impl Dispatcher<'_> {
 
 impl Perform for Dispatcher<'_> {
     fn print(&mut self, character: char) {
+        self.screen.set_hyperlink(*self.active_hyperlink);
         self.screen.put_char(character);
     }
 
@@ -228,9 +249,29 @@ impl Perform for Dispatcher<'_> {
         }
     }
 
-    fn osc_dispatch(&mut self, _params: &[&[u8]], _bell_terminated: bool) {
-        // OSC 8 links, OSC 52 clipboard and OSC 133 prompt marks are handled
-        // by dedicated protocol subsystems in later milestones.
+    fn osc_dispatch(&mut self, params: &[&[u8]], _bell_terminated: bool) {
+        // OSC 8 ; parameters ; URI. Empty URI closes the active hyperlink.
+        if params.first().copied() != Some(&b"8"[..]) || params.len() < 3 {
+            return;
+        }
+
+        let Ok(uri) = std::str::from_utf8(params[2]) else {
+            return;
+        };
+        if uri.is_empty() {
+            *self.active_hyperlink = None;
+            self.screen.set_hyperlink(None);
+            return;
+        }
+        if uri.len() > 2048 || uri.chars().any(char::is_control) {
+            return;
+        }
+
+        let id = *self.next_hyperlink_id;
+        *self.next_hyperlink_id = self.next_hyperlink_id.wrapping_add(1).max(1);
+        self.hyperlinks.insert(id, uri.to_owned());
+        *self.active_hyperlink = Some(id);
+        self.screen.set_hyperlink(Some(id));
     }
 
     fn hook(&mut self, _params: &Params, _intermediates: &[u8], _ignore: bool, _action: char) {}
@@ -330,3 +371,17 @@ mod tests {
         assert_eq!(screen.cell(2, 1).unwrap().character, 'X');
     }
 }
+    #[test]
+    fn osc8_hyperlinks_are_attached_to_cells_and_can_be_closed() {
+        let mut parser = TerminalParser::new();
+        let mut screen = Screen::new(12, 1).unwrap();
+        parser.advance_str(
+            &mut screen,
+            "go \\x1b]8;;https://example.com\\x1b\\\\link\\x1b]8;;\\x1b\\\\ end",
+        );
+
+        let link_id = screen.cell(3, 0).unwrap().hyperlink.unwrap();
+        assert_eq!(parser.hyperlink(link_id), Some("https://example.com"));
+        assert_eq!(screen.cell(7, 0).unwrap().hyperlink, None);
+    }
+
