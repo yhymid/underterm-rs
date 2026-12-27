@@ -30,6 +30,7 @@ pub struct TerminalParser {
     next_hyperlink_id: u32,
     scrolled_rows: Vec<(Vec<underterm_core::Cell>, bool)>,
     mode_changes: Vec<ModeChange>,
+    origin_mode: bool,
 }
 
 impl Default for TerminalParser {
@@ -52,6 +53,7 @@ impl TerminalParser {
             next_hyperlink_id: 1,
             scrolled_rows: Vec::new(),
             mode_changes: Vec::new(),
+            origin_mode: false,
         }
     }
 
@@ -69,6 +71,7 @@ impl TerminalParser {
             next_hyperlink_id: &mut self.next_hyperlink_id,
             scrolled_rows: &mut self.scrolled_rows,
             mode_changes: &mut self.mode_changes,
+            origin_mode: &mut self.origin_mode,
         };
         parser.advance(&mut performer, bytes);
     }
@@ -125,6 +128,7 @@ struct Dispatcher<'a> {
     next_hyperlink_id: &'a mut u32,
     scrolled_rows: &'a mut Vec<(Vec<underterm_core::Cell>, bool)>,
     mode_changes: &'a mut Vec<ModeChange>,
+    origin_mode: &'a mut bool,
 }
 
 impl Dispatcher<'_> {
@@ -301,10 +305,13 @@ impl Perform for Dispatcher<'_> {
         if intermediates == b"?" && matches!(action, 'h' | 'l') {
             for group in params.iter() {
                 if let Some(&mode) = group.first() {
-                    self.mode_changes.push(ModeChange {
-                        mode,
-                        enabled: action == 'h',
-                    });
+                    let enabled = action == 'h';
+                    self.mode_changes.push(ModeChange { mode, enabled });
+                    if mode == 6 {
+                        *self.origin_mode = enabled;
+                        let (top, _) = self.screen.scroll_region();
+                        self.screen.set_cursor(0, if enabled { top } else { 0 });
+                    }
                 }
             }
             return;
@@ -317,29 +324,42 @@ impl Perform for Dispatcher<'_> {
         let first = Self::parameter(params, 0, 1).max(1) as usize;
         let cursor = self.screen.cursor();
 
+        let (scroll_top, scroll_bottom) = self.screen.scroll_region();
+        let vertical_min = if *self.origin_mode { scroll_top } else { 0 };
+        let vertical_max = if *self.origin_mode {
+            scroll_bottom
+        } else {
+            self.screen.rows() - 1
+        };
+
         match action {
-            'A' => self
-                .screen
-                .set_cursor(cursor.column, cursor.row.saturating_sub(first)),
-            'B' => self
-                .screen
-                .set_cursor(cursor.column, cursor.row.saturating_add(first)),
+            'A' => self.screen.set_cursor(
+                cursor.column,
+                cursor.row.saturating_sub(first).max(vertical_min),
+            ),
+            'B' => self.screen.set_cursor(
+                cursor.column,
+                cursor.row.saturating_add(first).min(vertical_max),
+            ),
             'C' => self
                 .screen
                 .set_cursor(cursor.column.saturating_add(first), cursor.row),
             'D' => self
                 .screen
                 .set_cursor(cursor.column.saturating_sub(first), cursor.row),
-            'E' => self.screen.set_cursor(0, cursor.row.saturating_add(first)),
-            'F' => self.screen.set_cursor(0, cursor.row.saturating_sub(first)),
+            'E' => self.screen.set_cursor(0, cursor.row.saturating_add(first).min(vertical_max)),
+            'F' => self.screen.set_cursor(0, cursor.row.saturating_sub(first).max(vertical_min)),
             'G' => self.screen.set_cursor(first.saturating_sub(1), cursor.row),
-            'd' => self
-                .screen
-                .set_cursor(cursor.column, first.saturating_sub(1)),
+            'd' => {
+                let row = Self::parameter(params, 0, 1).max(1) as usize - 1;
+                let row = if *self.origin_mode { scroll_top + row } else { row };
+                self.screen.set_cursor(cursor.column, row.min(vertical_max));
+            }
             'H' | 'f' => {
                 let row = Self::parameter(params, 0, 1).max(1) as usize - 1;
+                let row = if *self.origin_mode { scroll_top + row } else { row };
                 let column = Self::parameter(params, 1, 1).max(1) as usize - 1;
-                self.screen.set_cursor(column, row);
+                self.screen.set_cursor(column, row.min(vertical_max));
             }
             'J' => self.screen.erase_display(Self::parameter(params, 0, 0)),
             'K' => self.screen.erase_line(Self::parameter(params, 0, 0)),
@@ -355,6 +375,9 @@ impl Perform for Dispatcher<'_> {
                 let bottom =
                     Self::parameter(params, 1, self.screen.rows() as u16).max(1) as usize - 1;
                 self.screen.set_scroll_region(top, bottom);
+                if *self.origin_mode {
+                    self.screen.set_cursor(0, top);
+                }
             }
             'm' => self.sgr(params),
             's' => {
@@ -433,6 +456,20 @@ mod tests {
         assert_eq!(screen.cell(0, 0).unwrap().character, 'X');
         assert_eq!(screen.cell(1, 0).unwrap().character, 'e');
         assert_eq!(screen.cell(4, 0).unwrap().character, 'o');
+    }
+
+    #[test]
+    fn dec_origin_mode_offsets_and_clamps_cursor_to_scroll_region() {
+        let mut parser = TerminalParser::new();
+        let mut screen = Screen::new(8, 5).unwrap();
+        parser.advance_str(&mut screen, "\x1b[2;4r\x1b[?6h\x1b[1;1HX");
+        assert_eq!(screen.cell(0, 1).unwrap().character, 'X');
+        parser.advance_str(&mut screen, "\x1b[99B");
+        assert_eq!(screen.cursor().row, 3);
+        parser.advance_str(&mut screen, "\x1b[99A");
+        assert_eq!(screen.cursor().row, 1);
+        parser.advance_str(&mut screen, "\x1b[?6l\x1b[1;1HY");
+        assert_eq!(screen.cell(0, 0).unwrap().character, 'Y');
     }
 
     #[test]
