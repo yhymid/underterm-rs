@@ -280,6 +280,7 @@ impl Screen {
         let blank = self.blank_cell();
         self.cells.copy_within(start..end - count, start + count);
         self.cells[start..start + count].fill(blank);
+        self.normalize_row_glyphs(self.cursor.row);
         self.wrap_pending = false;
     }
 
@@ -293,6 +294,7 @@ impl Screen {
         let blank = self.blank_cell();
         self.cells.copy_within(start + count..end, start);
         self.cells[end - count..end].fill(blank);
+        self.normalize_row_glyphs(self.cursor.row);
         self.wrap_pending = false;
     }
 
@@ -301,7 +303,45 @@ impl Screen {
         let start = self.cursor.row * self.columns + self.cursor.column;
         let blank = self.blank_cell();
         self.cells[start..start + count].fill(blank);
+        self.normalize_row_glyphs(self.cursor.row);
         self.wrap_pending = false;
+    }
+
+    /// Remove malformed wide-character fragments after row edits.
+    fn normalize_row_glyphs(&mut self, row: usize) {
+        let start = row * self.columns;
+        let end = start + self.columns;
+        let mut column = 0;
+
+        while column < self.columns {
+            let index = start + column;
+            if self.cells[index].continuation {
+                self.cells[index] = self.blank_cell();
+                column += 1;
+                continue;
+            }
+
+            let width = usize::from(self.cells[index].width.max(1));
+            if width > 1 {
+                let glyph_end = column.saturating_add(width);
+                let valid = glyph_end <= self.columns
+                    && (column + 1..glyph_end)
+                        .all(|next| self.cells[start + next].continuation);
+                if valid {
+                    column = glyph_end;
+                    continue;
+                }
+
+                self.cells[index] = self.blank_cell();
+                for next in column + 1..glyph_end.min(self.columns) {
+                    if self.cells[start + next].continuation {
+                        self.cells[start + next] = self.blank_cell();
+                    }
+                }
+            }
+            column += 1;
+        }
+        debug_assert_eq!(end, start + self.columns);
     }
 
     /// Write one Unicode scalar value into the grid.
