@@ -187,8 +187,7 @@ impl Renderer {
 
                 let (metrics, bitmap) = self.font.rasterize(cell.character, self.font_size);
                 let glyph_x = x as i32 + metrics.xmin;
-                let glyph_y =
-                    y as i32 + self.baseline - (metrics.height as i32 + metrics.ymin);
+                let glyph_y = y as i32 + self.baseline - (metrics.height as i32 + metrics.ymin);
                 for glyph_row in 0..metrics.height {
                     for glyph_column in 0..metrics.width {
                         let alpha = bitmap[glyph_row * metrics.width + glyph_column];
