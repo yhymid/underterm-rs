@@ -12,14 +12,17 @@ This repository is a full Rust rewrite of [underterm](https://github.com/tarilka
 
 ## Planned workspace
 
-- `underterm-core`: screen model, cells, cursor, terminal modes and scrollback.
-- `underterm-parser`: incremental VT/ANSI parser and dispatch.
-- `underterm-renderer`: CPU text and image composition.
+- `underterm-core`: screen grid, cells, cursor, scrolling regions and rendition state.
+- `underterm-parser`: incremental VT/ANSI parser, CSI/SGR dispatch and OSC handlers.
+- `underterm-terminal`: primary/alternate screen orchestration and scrollback integration.
+- `underterm-scrollback`: bounded history storage and logical-line reflow.
+- `underterm-session`: PTY creation and child-process lifecycle.
+- `underterm-renderer`: CPU glyph rasterization and frame composition.
 - `underterm-graphics`: Kitty Graphics Protocol and image lifecycle.
 - `underterm-wayland`: native Wayland frontend and shared-memory buffers.
 - `underterm-x11`: X11 frontend.
 - `underterm-config`: configuration parsing and live reload.
-- `underterm`: application entry point and process/PTY management.
+- `underterm`: application entry point and event-loop integration.
 
 Android is a later target, after the platform-independent core and Linux frontends are stable.
 
@@ -37,7 +40,7 @@ Android is a later target, after the platform-independent core and Linux fronten
 
 Implemented so far:
 - `underterm-core`: bounded-dimension screen grid, cell rendition, cursor operations, erase operations, Unicode cell-width handling.
-- `underterm-parser`: incremental byte-stream VT parser using `vte`, basic cursor movement, erase-in-line/display, save/restore cursor and common SGR colours/attributes.
+- `underterm-parser`: incremental byte-stream VT parser using `vte`, cursor movement, erase/insert/delete operations, scrolling regions, common SGR colours/attributes and OSC 8 hyperlinks.
 - `underterm-scrollback`: bounded FIFO row history with soft-wrap metadata and configurable retention.
 - `underterm-session`: PTY creation, child process lifecycle, terminal environment and resize/input/output APIs.
 - `underterm-terminal`: primary/alternate screen orchestration, parser integration and bounded scrollback capture, including soft-wrap metadata.
@@ -45,10 +48,10 @@ Implemented so far:
 - GitHub Actions checks formatting, tests and Clippy on `master` (all current Rust workspace tests pass).
 
 Still missing before this can be called a terminal emulator:
-- PTY creation, child-process lifecycle and signal handling.
+- PTY signal handling, robust child shutdown/reaping and asynchronous I/O integration.
 - Terminal mode state and full VT/DEC private modes.
 - Logical-line scrollback reflow and compression. Basic primary-screen scrollback capture is now integrated; alternate-screen output is excluded.
-- System font discovery, shaping/ligatures and renderer integration/performance tuning.
+- System font discovery, shaping/ligatures, grapheme clusters and renderer integration/performance tuning.
 - Native Wayland and X11 frontends.
 - Kitty Graphics Protocol, shared-memory frame transport and image lifecycle.
 - Clipboard, selection, mouse, keyboard protocol and live configuration.
