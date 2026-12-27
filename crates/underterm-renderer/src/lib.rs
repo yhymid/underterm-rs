@@ -13,6 +13,7 @@ use underterm_core::{Attributes, Color, Screen};
 pub enum RendererError {
     InvalidFont(String),
     InvalidDimensions,
+    AllocationFailed,
 }
 
 impl std::fmt::Display for RendererError {
@@ -39,10 +40,16 @@ impl Frame {
         let Some(length) = width.checked_mul(height).and_then(|v| v.checked_mul(4)) else {
             return Err(RendererError::InvalidDimensions);
         };
+        let mut pixels = Vec::new();
+        pixels
+            .try_reserve_exact(length)
+            .map_err(|_| RendererError::AllocationFailed)?;
+        pixels.resize(length, 0);
+
         Ok(Self {
             width,
             height,
-            pixels: vec![0; length],
+            pixels,
         })
     }
 
