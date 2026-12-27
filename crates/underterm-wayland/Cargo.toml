@@ -1,0 +1,13 @@
+[package]
+name = "underterm-wayland"
+version = "0.1.0"
+description = "Wayland shared-memory frame transport primitives for underterm"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+underterm-renderer = { path = "../underterm-renderer" }
+
+[lints]
+workspace = true
