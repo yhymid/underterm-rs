@@ -30,11 +30,11 @@ impl std::fmt::Display for ShmBufferError {
             Self::ZeroDimensions => write!(formatter, "shared-memory dimensions must be non-zero"),
             Self::DimensionsTooLarge => {
                 write!(formatter, "shared-memory dimensions exceed Wayland limits")
-            },
+            }
             Self::AllocationFailed => write!(formatter, "could not allocate shared-memory frame"),
             Self::FrameSizeMismatch => {
                 write!(formatter, "renderer frame dimensions do not match buffer")
-            },
+            }
         }
     }
 }
