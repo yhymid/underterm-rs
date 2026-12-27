@@ -5,7 +5,7 @@
 
 use std::io::{self, Read, Write};
 
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 /// Errors produced while creating or controlling a PTY session.
 #[derive(Debug)]
@@ -169,7 +169,8 @@ mod tests {
                 Ok(count) => output.extend_from_slice(&buffer[..count]),
                 Err(error) => {
                     // PTY masters commonly report EIO after the child closes.
-                    if matches!(&error, SessionError::Io(io_error) if io_error.raw_os_error() == Some(5)) {
+                    if matches!(&error, SessionError::Io(io_error) if io_error.raw_os_error() == Some(5))
+                    {
                         break;
                     }
                     panic!("unexpected PTY read error: {error}");
