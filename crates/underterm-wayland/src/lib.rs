@@ -9,8 +9,10 @@
 //! the renderer to Wayland objects.
 
 pub mod buffer_pool;
+pub mod damage;
 
 pub use buffer_pool::{BufferPool, BufferPoolError, BufferSlotState};
+pub use damage::{DamageRect, DamageTracker, DamageTrackerError};
 
 use underterm_renderer::Frame;
 
