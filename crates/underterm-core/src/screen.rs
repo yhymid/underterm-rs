@@ -192,7 +192,8 @@ impl Screen {
         let width = self.columns;
         let start = self.scroll_top * width;
         let end = (self.scroll_bottom + 1) * width;
-        self.cells.copy_within(start..end - count * width, start + count * width);
+        self.cells
+            .copy_within(start..end - count * width, start + count * width);
         self.cells[start..start + count * width].fill(Cell::default());
     }
 
@@ -216,7 +217,9 @@ impl Screen {
 
     pub fn insert_chars(&mut self, count: usize) {
         let count = count.min(self.columns - self.cursor.column);
-        if count == 0 { return; }
+        if count == 0 {
+            return;
+        }
         let start = self.cursor.row * self.columns + self.cursor.column;
         let end = (self.cursor.row + 1) * self.columns;
         self.cells.copy_within(start..end - count, start + count);
@@ -460,10 +463,9 @@ mod tests {
     #[test]
     fn line_feed_scrolls_only_inside_configured_region() {
         let mut screen = Screen::new(3, 4).unwrap();
-        for ch in ['A', 'B', 'C', 'D'] {
+        for (row, ch) in ['A', 'B', 'C', 'D'].into_iter().enumerate() {
+            screen.set_cursor(0, row);
             screen.put_char(ch);
-            screen.line_feed();
-            screen.carriage_return();
         }
         screen.set_scroll_region(1, 2);
         screen.set_cursor(0, 2);
