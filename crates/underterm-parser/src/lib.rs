@@ -21,7 +21,7 @@ pub struct TerminalParser {
     hyperlinks: HashMap<u32, String>,
     active_hyperlink: Option<u32>,
     next_hyperlink_id: u32,
-    scrolled_rows: Vec<Vec<underterm_core::Cell>>,
+    scrolled_rows: Vec<(Vec<underterm_core::Cell>, bool)>,
 }
 
 impl Default for TerminalParser {
@@ -74,7 +74,7 @@ impl TerminalParser {
     }
 
     /// Drain rows displaced by primary-screen scrolling since the last call.
-    pub fn take_scrolled_rows(&mut self) -> Vec<Vec<underterm_core::Cell>> {
+    pub fn take_scrolled_rows(&mut self) -> Vec<(Vec<underterm_core::Cell>, bool)> {
         std::mem::take(&mut self.scrolled_rows)
     }
 }
@@ -88,7 +88,7 @@ struct Dispatcher<'a> {
     hyperlinks: &'a mut HashMap<u32, String>,
     active_hyperlink: &'a mut Option<u32>,
     next_hyperlink_id: &'a mut u32,
-    scrolled_rows: &'a mut Vec<Vec<underterm_core::Cell>>,
+    scrolled_rows: &'a mut Vec<(Vec<underterm_core::Cell>, bool)>,
 }
 
 impl Dispatcher<'_> {
@@ -96,7 +96,7 @@ impl Dispatcher<'_> {
         let (top, bottom) = self.screen.scroll_region();
         if top == 0 && self.screen.cursor().row == bottom {
             if let Some(row) = self.screen.row_cells(0) {
-                self.scrolled_rows.push(row.to_vec());
+                self.scrolled_rows.push((row.to_vec(), false));
             }
         }
         self.screen.line_feed();
@@ -205,6 +205,12 @@ impl Dispatcher<'_> {
 
 impl Perform for Dispatcher<'_> {
     fn print(&mut self, character: char) {
+        let (top, bottom) = self.screen.scroll_region();
+        if self.screen.will_wrap(character) && top == 0 && self.screen.cursor().row == bottom {
+            if let Some(row) = self.screen.row_cells(0) {
+                self.scrolled_rows.push((row.to_vec(), true));
+            }
+        }
         self.screen.set_hyperlink(*self.active_hyperlink);
         self.screen.put_char(character);
     }
