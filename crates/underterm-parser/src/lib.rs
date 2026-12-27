@@ -159,12 +159,14 @@ impl Dispatcher<'_> {
                         }
                         _ => None,
                     }
-                } else if index + 2 < groups.len() && groups[index + 1].first().copied() == Some(5) {
+                } else if index + 2 < groups.len() && groups[index + 1].first().copied() == Some(5)
+                {
                     index += 2;
                     Some(Color::Indexed(
                         groups[index].first().copied().unwrap_or(0).min(255) as u8,
                     ))
-                } else if index + 4 < groups.len() && groups[index + 1].first().copied() == Some(2) {
+                } else if index + 4 < groups.len() && groups[index + 1].first().copied() == Some(2)
+                {
                     let red = groups[index + 2].first().copied().unwrap_or(0);
                     let green = groups[index + 3].first().copied().unwrap_or(0);
                     let blue = groups[index + 4].first().copied().unwrap_or(0);
