@@ -339,7 +339,8 @@ impl Perform for Dispatcher<'_> {
                 if cursor.row == top {
                     self.screen.scroll_region_down(1);
                 } else {
-                    self.screen.set_cursor(cursor.column, cursor.row.saturating_sub(1));
+                    self.screen
+                        .set_cursor(cursor.column, cursor.row.saturating_sub(1));
                 }
             }
             _ => {}
@@ -548,7 +549,10 @@ mod tests {
 
         assert_eq!(screen.cell(0, 0).unwrap().character, 'X');
         assert_eq!(screen.cell(2, 1).unwrap().character, 'Y');
-        assert_eq!(screen.cursor(), underterm_core::Cursor { column: 3, row: 1 });
+        assert_eq!(
+            screen.cursor(),
+            underterm_core::Cursor { column: 3, row: 1 }
+        );
     }
 
     #[test]
