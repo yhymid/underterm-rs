@@ -10,9 +10,11 @@
 
 pub mod buffer_pool;
 pub mod damage;
+pub mod window;
 
 pub use buffer_pool::{BufferPool, BufferPoolError, BufferSlotState};
 pub use damage::{DamageRect, DamageTracker, DamageTrackerError};
+pub use window::{ConfigureResult, LogicalSize, PixelSize, WindowState, WindowStateError};
 
 use underterm_renderer::Frame;
 
