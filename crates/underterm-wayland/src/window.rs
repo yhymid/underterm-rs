@@ -131,8 +131,8 @@ impl WindowState {
 
     /// Return the current physical buffer dimensions.
     pub fn pixel_size(&self) -> Result<PixelSize, WindowStateError> {
-        let width = scaled_dimension(self.logical_size.width, self.scale_factor)?;
-        let height = scaled_dimension(self.logical_size.height, self.scale_factor)?;
+        let width = Self::scaled_dimension(self.logical_size.width, self.scale_factor)?;
+        let height = Self::scaled_dimension(self.logical_size.height, self.scale_factor)?;
         Ok(PixelSize { width, height })
     }
 
@@ -172,8 +172,8 @@ impl WindowState {
             u32::try_from(height).map_err(|_| WindowStateError::NegativeConfigureDimension)?
         };
 
-        scaled_dimension(width, self.scale_factor)?;
-        scaled_dimension(height, self.scale_factor)?;
+        Self::scaled_dimension(width, self.scale_factor)?;
+        Self::scaled_dimension(height, self.scale_factor)?;
         self.staged_size = Some(LogicalSize { width, height });
         Ok(())
     }
@@ -210,8 +210,8 @@ impl WindowState {
         }
         let changed = self.scale_factor != scale_factor;
         if changed {
-            scaled_dimension(self.logical_size.width, scale_factor)?;
-            scaled_dimension(self.logical_size.height, scale_factor)?;
+            Self::scaled_dimension(self.logical_size.width, scale_factor)?;
+            Self::scaled_dimension(self.logical_size.height, scale_factor)?;
             self.scale_factor = scale_factor;
             self.redraw_pending = true;
         }
@@ -266,13 +266,13 @@ impl WindowState {
     }
 
     fn scaled_dimension(value: u32, scale_factor: u32) -> Result<u32, WindowStateError> {
-    value
-        .checked_mul(scale_factor)
-        .filter(|scaled| *scaled <= i32::MAX as u32)
-        .ok_or(WindowStateError::DimensionsTooLarge)
-}
+        value
+            .checked_mul(scale_factor)
+            .filter(|scaled| *scaled <= i32::MAX as u32)
+            .ok_or(WindowStateError::DimensionsTooLarge)
+    }
 
-fn ensure_open(&self) -> Result<(), WindowStateError> {
+    fn ensure_open(&self) -> Result<(), WindowStateError> {
         if self.closed {
             Err(WindowStateError::Closed)
         } else {
