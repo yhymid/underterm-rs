@@ -172,22 +172,21 @@ impl WindowState {
         let width = if width == 0 {
             self.logical_size.width
         } else {
-            width as u32
+            u32::try_from(width).map_err(|_| WindowStateError::NegativeConfigureDimension)?
         };
         let height = if height == 0 {
             self.logical_size.height
         } else {
-            height as u32
+            u32::try_from(height).map_err(|_| WindowStateError::NegativeConfigureDimension)?
         };
-        self.staged_size = Some(LogicalSize { width, height });
 
-        let scaled_width = width
+        width
             .checked_mul(self.scale_factor)
             .ok_or(WindowStateError::DimensionsTooLarge)?;
-        let scaled_height = height
+        height
             .checked_mul(self.scale_factor)
             .ok_or(WindowStateError::DimensionsTooLarge)?;
-        let _ = (scaled_width, scaled_height);
+        self.staged_size = Some(LogicalSize { width, height });
         Ok(())
     }
 
