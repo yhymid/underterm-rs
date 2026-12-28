@@ -20,7 +20,7 @@ The original upstream repository remains available separately and may be consult
 - `underterm-scrollback`: bounded history storage and soft-wrap metadata.
 - `underterm-session`: PTY creation and child-process lifecycle.
 - `underterm-renderer`: CPU glyph rasterization and frame composition.
-- `underterm-wayland`: Wayland shared-memory frame preparation, damage tracking and buffer lifecycle primitives.
+- `underterm-wayland`: Wayland shared-memory frame preparation, damage tracking, buffer ownership and protocol-independent `xdg_surface` configure/frame scheduling state.
 
 Future Rust crates may include graphics, configuration, a native Wayland frontend, an X11 frontend and the application entry point. They must be implemented in Rust and added with their own tests.
 
@@ -54,7 +54,7 @@ Implemented so far:
 - `underterm-session`: PTY creation, child process lifecycle, terminal environment and resize/input/output APIs.
 - `underterm-terminal`: primary/alternate screen orchestration, DEC modes, xterm key/paste/focus/mouse encoding, bounded scrollback capture, ED3 scrollback clearing, and RIS (`ESC c`) full reset of both screens, scrollback and terminal modes.
 - `underterm-renderer`: fontdue-backed CPU RGBA renderer with fallible frame allocation, indexed/true-colour palette, bounded glyph cache and common text rendition attributes.
-- `underterm-wayland`: checked shared-memory frame preparation, ARGB8888/XRGB8888 conversion, rectangular updates, bounded damage tracking and a protocol-independent buffer ownership state machine. This is not yet a Wayland protocol client or window backend.
+- `underterm-wayland`: checked shared-memory frame preparation, ARGB8888/XRGB8888 conversion, rectangular updates, bounded damage tracking, buffer ownership, xdg-surface configure/ack serial tracking, integer HiDPI scaling and frame-callback redraw pacing. This is still not a Wayland protocol client or window backend.
 
 Still missing before this can be called a complete terminal emulator:
 
