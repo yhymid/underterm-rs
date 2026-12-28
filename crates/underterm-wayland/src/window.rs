@@ -131,16 +131,8 @@ impl WindowState {
 
     /// Return the current physical buffer dimensions.
     pub fn pixel_size(&self) -> Result<PixelSize, WindowStateError> {
-        let width = self
-            .logical_size
-            .width
-            .checked_mul(self.scale_factor)
-            .ok_or(WindowStateError::DimensionsTooLarge)?;
-        let height = self
-            .logical_size
-            .height
-            .checked_mul(self.scale_factor)
-            .ok_or(WindowStateError::DimensionsTooLarge)?;
+        let width = scaled_dimension(self.logical_size.width, self.scale_factor)?;
+        let height = scaled_dimension(self.logical_size.height, self.scale_factor)?;
         Ok(PixelSize { width, height })
     }
 
@@ -180,12 +172,8 @@ impl WindowState {
             u32::try_from(height).map_err(|_| WindowStateError::NegativeConfigureDimension)?
         };
 
-        width
-            .checked_mul(self.scale_factor)
-            .ok_or(WindowStateError::DimensionsTooLarge)?;
-        height
-            .checked_mul(self.scale_factor)
-            .ok_or(WindowStateError::DimensionsTooLarge)?;
+        scaled_dimension(width, self.scale_factor)?;
+        scaled_dimension(height, self.scale_factor)?;
         self.staged_size = Some(LogicalSize { width, height });
         Ok(())
     }
@@ -222,17 +210,8 @@ impl WindowState {
         }
         let changed = self.scale_factor != scale_factor;
         if changed {
-            let width = self
-                .logical_size
-                .width
-                .checked_mul(scale_factor)
-                .ok_or(WindowStateError::DimensionsTooLarge)?;
-            let height = self
-                .logical_size
-                .height
-                .checked_mul(scale_factor)
-                .ok_or(WindowStateError::DimensionsTooLarge)?;
-            let _ = (width, height);
+            scaled_dimension(self.logical_size.width, scale_factor)?;
+            scaled_dimension(self.logical_size.height, scale_factor)?;
             self.scale_factor = scale_factor;
             self.redraw_pending = true;
         }
@@ -260,6 +239,17 @@ impl WindowState {
         Ok(true)
     }
 
+    /// Cancel a frame that could not be committed after taking its redraw.
+    ///
+    /// This clears the callback reservation and restores the pending redraw so
+    /// a transient allocation or buffer-submission failure cannot stall output.
+    pub fn cancel_frame(&mut self) -> Result<(), WindowStateError> {
+        self.ensure_open()?;
+        self.frame_callback_pending = false;
+        self.redraw_pending = true;
+        Ok(())
+    }
+
     /// Handle wl_callback.done and report whether another redraw is waiting.
     pub fn frame_done(&mut self) -> Result<bool, WindowStateError> {
         self.ensure_open()?;
@@ -275,7 +265,14 @@ impl WindowState {
         self.frame_callback_pending = false;
     }
 
-    fn ensure_open(&self) -> Result<(), WindowStateError> {
+    fn scaled_dimension(value: u32, scale_factor: u32) -> Result<u32, WindowStateError> {
+    value
+        .checked_mul(scale_factor)
+        .filter(|scaled| *scaled <= i32::MAX as u32)
+        .ok_or(WindowStateError::DimensionsTooLarge)
+}
+
+fn ensure_open(&self) -> Result<(), WindowStateError> {
         if self.closed {
             Err(WindowStateError::Closed)
         } else {
@@ -385,6 +382,14 @@ mod tests {
         assert!(state.frame_done().unwrap());
         assert!(state.take_redraw().unwrap());
         assert!(!state.frame_done().unwrap());
+    }
+
+    #[test]
+    fn cancelled_frame_restores_redraw_after_submission_failure() {
+        let mut state = WindowState::new(800, 600, 1).unwrap();
+        assert!(state.take_redraw().unwrap());
+        state.cancel_frame().unwrap();
+        assert!(state.take_redraw().unwrap());
     }
 
     #[test]
