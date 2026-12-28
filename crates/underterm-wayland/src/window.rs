@@ -67,11 +67,17 @@ impl std::fmt::Display for WindowStateError {
         match self {
             Self::ZeroDimensions => write!(formatter, "window dimensions must be non-zero"),
             Self::NegativeConfigureDimension => {
-                write!(formatter, "xdg_toplevel configure dimensions cannot be negative")
+                write!(
+                    formatter,
+                    "xdg_toplevel configure dimensions cannot be negative"
+                )
             }
             Self::ZeroScaleFactor => write!(formatter, "buffer scale factor must be non-zero"),
             Self::DimensionsTooLarge => {
-                write!(formatter, "scaled window dimensions exceed supported limits")
+                write!(
+                    formatter,
+                    "scaled window dimensions exceed supported limits"
+                )
             }
             Self::Closed => write!(formatter, "window has already been closed"),
         }
@@ -94,11 +100,7 @@ pub struct WindowState {
 
 impl WindowState {
     /// Create a window state with an initial logical size and scale factor.
-    pub fn new(
-        width: u32,
-        height: u32,
-        scale_factor: u32,
-    ) -> Result<Self, WindowStateError> {
+    pub fn new(width: u32, height: u32, scale_factor: u32) -> Result<Self, WindowStateError> {
         if width == 0 || height == 0 {
             return Err(WindowStateError::ZeroDimensions);
         }
@@ -182,10 +184,7 @@ impl WindowState {
     ///
     /// The caller must acknowledge the returned serial with
     /// xdg_surface.ack_configure before attaching and committing a new buffer.
-    pub fn surface_configure(
-        &mut self,
-        serial: u32,
-    ) -> Result<ConfigureResult, WindowStateError> {
+    pub fn surface_configure(&mut self, serial: u32) -> Result<ConfigureResult, WindowStateError> {
         self.ensure_open()?;
         let previous = self.logical_size;
         if let Some(staged) = self.staged_size.take() {
@@ -398,6 +397,9 @@ mod tests {
         state.close();
         assert!(state.is_closed());
         assert_eq!(state.take_redraw().unwrap_err(), WindowStateError::Closed);
-        assert_eq!(state.surface_configure(9).unwrap_err(), WindowStateError::Closed);
+        assert_eq!(
+            state.surface_configure(9).unwrap_err(),
+            WindowStateError::Closed
+        );
     }
 }
