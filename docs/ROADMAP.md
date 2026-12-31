@@ -192,7 +192,8 @@ The order is deliberate: correctness and observability first, then a real backen
 
 1. [ ] Add `docs/ARCHITECTURE.md` with a data-flow diagram and crate boundaries.
 2. [x] Add an evidence-based Wayland/event-loop research note: `docs/ARCHITECTURE_RESEARCH_WAYLAND.md`.
-3. [ ] Convert its recommendations into reviewed ADRs before selecting the final runtime dependencies.
+3. [x] Add a final source-backed competitor audit and benchmark policy: `docs/RESEARCH_FINAL_COMPETITIVE_AUDIT.md`.
+4. [ ] Convert its recommendations into reviewed ADRs before selecting the final runtime dependencies.
 4. [ ] Add architecture decision records (ADRs) for the event loop, font stack, GPU, images, and configuration.
 5. [ ] Define MSRV policy and test exactly Rust 1.85 plus stable.
 6. [ ] Require `cargo test --workspace --all-targets --locked`.
@@ -485,7 +486,7 @@ Every task should include:
 
 ## 7. Findings from the extended research pass (2026-12-31)
 
-See [RESEARCH_INDEX.md](RESEARCH_INDEX.md) for the source catalog.
+See [RESEARCH_INDEX.md](RESEARCH_INDEX.md) for the source catalog and [RESEARCH_FINAL_COMPETITIVE_AUDIT.md](RESEARCH_FINAL_COMPETITIVE_AUDIT.md) for the final competitor comparison and benchmark policy.
 
 ### Wayland — architecture corrections
 
