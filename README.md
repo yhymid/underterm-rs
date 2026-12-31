@@ -72,3 +72,8 @@ The original project is available separately at [tarilka0gg/underterm](https://g
 ## License
 
 See [LICENSE](LICENSE).
+
+
+## Engineering research
+
+- [Wayland and event-loop architecture research](docs/ARCHITECTURE_RESEARCH_WAYLAND.md) — implementation choices for the native Wayland backend, PTY scheduling, SHM buffer lifecycle, fractional scaling, text shaping, Unicode, and future graphics support.
