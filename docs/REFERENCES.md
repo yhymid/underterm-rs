@@ -6,7 +6,7 @@
 
 - [Upstream underterm — GitHub](https://github.com/tarilka0gg/underterm) — oryginalny projekt, struktura i zachowanie do porównania. To referencja, nie zależność runtime rewrite'u.
 - [underterm-rs — rust-rewrite](https://github.com/yhymid/underterm-rs/tree/rust-rewrite) — docelowa gałąź Rust.
-- [Aktualny commit](https://github.com/yhymid/underterm-rs/commit/b019e0fea7bd5dc8dca9d7a564f118f2929209fc) — stan, do którego odnosi się dokument.
+- [Bazowy commit implementacji](https://github.com/yhymid/underterm-rs/commit/b019e0fea7bd5dc8dca9d7a564f118f2929209fc) — stan kodu runtime opisywany w dokumentacji; późniejsze commity w serii researchowej aktualizują dokumentację.
 - [CI run #181](https://github.com/yhymid/underterm-rs/actions/runs/52269838127) — ostatni sprawdzony zielony workflow dla aktualnego HEAD.
 
 ## 2. Rust i Cargo
