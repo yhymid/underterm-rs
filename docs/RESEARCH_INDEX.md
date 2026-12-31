@@ -1,6 +1,6 @@
 # underterm-rs — katalog researchu technicznego
 
-> Aktualizacja: 2026-12-31. Katalog zawiera 123 odrębne referencje zebrane w researchu. Oznaczenie „sprawdzone” oznacza, że strona lub jej indeksowana treść została zweryfikowana w tym researchu; nie oznacza przeczytania każdej strony w całości. Nie jest to deklaracja 1000 przeczytanych witryn. Normatywne specyfikacje mają pierwszeństwo przed blogami, kopiami i materiałami wtórnymi.
+> Aktualizacja: 2026-12-31. Katalog zawiera 129 odrębnych referencji zebrane w researchu. Oznaczenie „sprawdzone” oznacza, że strona lub jej indeksowana treść została zweryfikowana w tym researchu; nie oznacza przeczytania każdej strony w całości. Nie jest to deklaracja 1000 przeczytanych witryn. Normatywne specyfikacje mają pierwszeństwo przed blogami, kopiami i materiałami wtórnymi.
 
 ## Jak korzystać
 - Normatywne/specyfikacja: definiuje protokół lub algorytm.
@@ -163,5 +163,13 @@
 13. esctest jest automatyczny, vttest interaktywny. Potrzebne różne oracle i headless harness.
 14. Każde zadanie powinno wskazywać specyfikację, fixture, test i moduł implementacji.
 
-## J. Granice tego researchu
+## J. Dodatkowe źródła porównawcze i środowiskowe
+124. [xterm.js](https://github.com/xtermjs/xterm.js) — porównawcza implementacja web terminal; Unicode, IME, accessibility, GPU renderer. Nie jest native Linux backend.
+125. [WezTerm documentation](https://wezterm.org/index.html) — Rust terminal/multiplexer, tabs/panes, ligatures, emoji, fallback, hyperlinks. Sprawdzone.
+126. [WezTerm source build guide](https://wezterm.org/install/source.html) — feature-gated Unix X11/Wayland build options and native build considerations. Sprawdzone.
+127. [ArchWiki xterm](https://wiki.archlinux.org/title/xterm) — praktyczne ustawienia TERM, locale, UTF-8 i keyboard compatibility. Sprawdzone.
+128. [tinf Rust crate](https://docs.rs/tinf/latest/tinf/) — Rust terminfo parser/capability access, candidate for diagnostics or tests rather than mandatory runtime dependency.
+129. [xterm.js package/addons](https://www.npmjs.com/package/@xterm/xterm) — useful comparison for addon boundaries: clipboard, fit, image, search, serialize, Unicode and WebGL. Sprawdzone.
+
+## K. Granice tego researchu
 Ten pass zebrał 123 odrębne referencje i zweryfikował treści kluczowych stron/specyfikacji na poziomie dostępnych dokumentów i wyników. Nie jest to 1000 indywidualnie przeczytanych witryn. Nie należy dobijać do liczby przez duplikaty, mirror sites lub niepowiązane artykuły. Dalsze passes powinny rozbudowywać katalog per protokół Wayland, per rodzina sekwencji xterm, per moduł źródłowy konkurencyjnych terminali i per benchmark hot path.
