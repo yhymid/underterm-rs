@@ -39,7 +39,7 @@ These commands validate formatting, tests, and Clippy. They do not prove full te
 - [Roadmap and implementation status](docs/ROADMAP.md) — crate-by-crate status, missing functionality, milestones, optimization work, and definition of done.
 - [Testing and performance handbook](docs/TESTING_AND_PERFORMANCE.md) — test strategy, conformance, fuzzing, benchmark workloads, profiling, and measurement methodology.
 - [Technical references](docs/REFERENCES.md) — standards, protocol specifications, APIs, libraries, and development tools.
-- [Research index](docs/RESEARCH_INDEX.md) — 134 distinct technical references, research findings, and their engineering implications.
+- [Research index](docs/RESEARCH_INDEX.md) — 151 distinct technical references, research findings, and their engineering implications.
 - [Rust rewrite notes](RUST_REWRITE.md) — architectural boundaries, migration rules, and current implementation summary.
 
 ## Current limitations
@@ -77,3 +77,4 @@ See [LICENSE](LICENSE).
 ## Engineering research
 
 - [Wayland and event-loop architecture research](docs/ARCHITECTURE_RESEARCH_WAYLAND.md) — implementation choices for the native Wayland backend, PTY scheduling, SHM buffer lifecycle, fractional scaling, text shaping, Unicode, and future graphics support.
+- [Final competitive architecture audit](docs/RESEARCH_FINAL_COMPETITIVE_AUDIT.md) — source-backed comparison of Alacritty, Foot, Ghostty, and WezTerm, plus benchmark policy and next-milestone acceptance criteria.
