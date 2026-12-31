@@ -195,3 +195,28 @@
 This research pass assembled 134 distinct references and checked key pages/specifications using the available documentation and indexed results. It did not involve individually reading 1,000 websites. The catalog must not be inflated with duplicate links, mirrors, or unrelated articles merely to reach a numerical target.
 
 Future research passes should deepen coverage by Wayland protocol, xterm sequence family, source module in competing terminals, and measured performance hot path. The most useful next step is not adding arbitrary links: it is converting each relevant specification into conformance fixtures, tests, and explicit implementation decisions.
+
+
+## J. Additional Wayland, scheduling, and rendering research
+
+135. [calloop-wayland-source](https://docs.rs/calloop-wayland-source/latest/calloop_wayland_source/) — adapter that integrates a `wayland-client` EventQueue with calloop; useful for a unified event loop. **Verified.**
+136. [calloop-wayland-source crate metadata](https://crates.io/crates/calloop-wayland-source) — current 0.4.2 metadata reports Rust 1.85 minimum and calloop 0.14; verify the resolved dependency graph before adoption. **Verified.**
+137. [Smithay Client Toolkit](https://docs.rs/crate/smithay-client-toolkit/latest) — higher-level Wayland client utilities for globals, windows, keyboard, output, SHM, and data devices; evaluate dependency/features against a low-level client. **Verified.**
+138. [Smithay Client Toolkit feature list](https://docs.rs/crate/smithay-client-toolkit/latest/features) — default features include calloop and xkbcommon; inspect before enabling defaults. **Verified.**
+139. [crossbeam-channel bounded](https://docs.rs/crossbeam-channel/latest/crossbeam_channel/fn.bounded.html) — bounded queue primitive; message count must be paired with a maximum message size to establish a byte budget. **Verified.**
+140. [fontdue API](https://docs.rs/fontdue/latest/fontdue/) — focused glyph rasterization and metrics; compare against a shaping/fallback stack using identical terminal workloads. **Verified.**
+141. [cosmic-text 0.19](https://docs.rs/crate/cosmic-text/latest) — integrated font discovery, shaping, layout, and optional rasterization; terminal cell geometry must remain authoritative. **Verified.**
+142. [Terminal Unicode Core specification](https://github.com/contour-terminal/terminal-unicode-core) — proposal for grapheme/cell semantics; useful design input, not a normative Unicode standard. **Verified.**
+143. [Fractional scale protocol](https://wayland.app/protocols/fractional-scale-v1) — preferred scale uses numerator/120 and should be paired with viewporter for fractional buffer scaling. **Verified.**
+144. [Presentation-time protocol](https://wayland.app/protocols/presentation-time) — feedback is associated with a surface commit and reports presented or discarded updates. **Verified.**
+
+## K. Additional research findings
+
+1. **A calloop bridge exists.** The project does not need to hand-roll polling of the Wayland socket merely to combine Wayland events with timers and other event sources. Evaluate `calloop-wayland-source` before implementing custom readiness integration.
+2. **PTY abstractions and UI readiness are different concerns.** `portable-pty` exposes reader/writer traits; do not assume that the reader can be registered directly with the UI event loop. A bounded worker-thread design is a viable first integration path.
+3. **Backpressure needs byte limits.** A bounded channel with unbounded message sizes is not a real memory budget. Bound both queue capacity and each chunk size.
+4. **SHM memory must outlive compositor use.** A buffer's mapped backing storage must remain valid while the compositor may access it; do not resize/truncate a live pool or overwrite an in-flight buffer.
+5. **Fractional scale is rational protocol state.** Keep scale numerator/120 and logical/physical sizes separate; do not make floating-point scale the authoritative state.
+6. **Frame pacing is not presentation measurement.** Frame callbacks regulate redraw scheduling; presentation feedback measures the outcome of a specific commit. Use each for its intended purpose.
+7. **Terminal text layout must remain grid-based.** A shaping library can provide glyph shaping and rasterization, but it must not take ownership of terminal wrapping, cursor placement, or cell occupancy.
+8. **Kitty graphics needs a scene/resource model.** Image transmission and image placement are separate operations; future support needs resource IDs, multiple placements, z-order, scrolling semantics, and strict memory limits.
