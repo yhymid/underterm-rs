@@ -232,3 +232,39 @@ Obecny workflow wykonuje Rust-only guard, rustfmt, workspace tests i Clippy. Kol
 - SIMD i unsafe nie są automatycznie szybsze.
 - Wyniki z debug build nie są reprezentatywne dla release.
 - Każdy benchmark musi opisywać scenariusz i środowisko.
+
+
+## 10. Dodatkowe wymagania z researchu
+
+### Conformance harness
+- [ ] Zbudować headless harness terminal core niezależny od GUI.
+- [ ] Rozważyć esctest jako automatyczny zestaw sekwencji po sprawdzeniu licencji i integracji CI.
+- [ ] Używać vttest jako testu manualnego; zapisywać wersję i wyniki.
+- [ ] Dla każdego testu określić oracle: byte response, terminal state, screenshot/golden czy ręczna inspekcja.
+- [ ] Nie traktować wszystkich scenariuszy vttest jako automatycznie gate'owalnych.
+
+### Unicode fixtures
+- [ ] Przypiąć wersję UCD/Unicode do release'u.
+- [ ] Wykorzystać GraphemeBreakTest, EastAsianWidth, LineBreak i emoji-test.
+- [ ] Testować ambiguous width z CJK on/off.
+- [ ] Testować emoji ZWJ i variation selectors na poziomie całego stringa/grapheme.
+- [ ] Oddzielić testy segmentation, cell width, shaping i raster output.
+
+### Wayland integration
+- [ ] Testować buffer release niezależnie od frame callback; symulować opóźnione release.
+- [ ] Testować fractional scaling 1.0, 1.25, 1.5, 1.75 i 2.0 z rounding i viewporter.
+- [ ] Testować presentation feedback i fallback bez global.
+- [ ] Testować bind najwyższej wersji globalu nieprzekraczającej wersji serwera.
+- [ ] IME: preedit, commit, cancel, focus enter/leave i multi-seat.
+
+### PTY / scheduler
+- [ ] Test drop session i sprawdzić shutdown/reap zgodnie z polityką.
+- [ ] Test escalation HUP/TERM, timeout, KILL i wait/reap.
+- [ ] Test flood output z jednoczesnym wpisywaniem; mierzyć p99 input latency.
+- [ ] Test queue saturation/backpressure i fairness.
+
+### Renderer/font experiments
+- [ ] Benchmark fontdue vs cosmic-text dla ASCII, CJK, emoji, fallback i cold start.
+- [ ] Mierzyć allocations/frame i cache bytes.
+- [ ] Testować persistent shaping context/cache i eviction.
+- [ ] Dodać frame-to-present measurement z Wayland presentation-time.
