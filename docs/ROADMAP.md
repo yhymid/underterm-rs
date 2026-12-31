@@ -481,3 +481,48 @@ Każde zadanie powinno mieć:
 8. Brak niezamierzonych zmian poza zakresem.
 
 **Definition of Done:** funkcja działa, ma testy, nie narusza Rust-only, nie powoduje regresji benchmarków bez świadomej zgody, dokumentacja nie zawyża jej statusu.
+
+
+## 10. Ustalenia z pogłębionego researchu (2026-12-31)
+
+Szczegółowy katalog źródeł: [RESEARCH_INDEX.md](RESEARCH_INDEX.md).
+
+### Wayland — korekty projektu
+- [ ] Rozdzielić configure/ack/commit od buffer release i frame callback. To trzy osobne mechanizmy.
+- [ ] Testować kolejność wielu configure eventów i ack serial.
+- [ ] Dodać typ skali ułamkowej w 120ths; nie rozciągać integer scale ad hoc.
+- [ ] Fractional scale obsłużyć wraz z wp_viewporter; surface-local size i buffer pixel size muszą pozostać spójne.
+- [ ] Użyć wp_presentation do pomiaru rzeczywistego czasu prezentacji, jeśli compositor udostępnia protokół.
+- [ ] Zachować SHM jako MVP. DMA-BUF dopiero po negocjacji formatów/modifierów, feedback i synchronizacji.
+- [ ] IME/text-input traktować jako osobny etap; text-input-v3 jest oznaczony jako experimental w sprawdzonej dokumentacji.
+- [ ] Testować Sway/wlroots, KWin i Mutter; dokumentować różnice wersji protokołów.
+
+### Terminal i Unicode
+- [ ] Nie traktować width pojedynczego char jako kompletnego modelu. Testować string/grapheme sequences, emoji ZWJ, variation selectors, combining marks i ambiguous width.
+- [ ] Przypiąć wersję Unicode tables i aktualizować jawnie; nie pobierać UCD latest podczas builda.
+- [ ] Dodać oficjalne GraphemeBreakTest, emoji-test i EAW cases.
+- [ ] Podjąć decyzję, czy wspieramy bidi (UAX #9); nie wprowadzać częściowej obsługi przypadkowo.
+- [ ] Rozdzielić terminal autowrap od Unicode line breaking UAX #14.
+- [ ] Pamiętać, że vte dostarcza parser i callbacki, nie semantykę terminala, odpowiedzi ani limity.
+- [ ] Dodać esctest jako automat, vttest jako manual/visual validation.
+
+### Session i event loop
+- [ ] Child process musi być jawnie reaped; nie polegać na samym drop handle.
+- [ ] Testować drop session, self-exit, child ignorujący TERM, burst output, broken pipe, partial write, EINTR i display disconnect.
+- [ ] Podjąć ADR: mio + Wayland socket readiness kontra calloop kontra async runtime. Nie dodawać Tokio bez uzasadnienia.
+- [ ] Wprowadzić fair scheduling: limit czasu/bajtów na batch PTY, by nie zagłodzić UI.
+- [ ] Bounded queues i backpressure są wymagane przed obrazami/wideo.
+
+### Renderer i wydajność
+- [ ] Porównać fontdue z cosmic-text na ASCII, CJK, emoji, fallback i cold start.
+- [ ] Utrzymywać długowieczny shaping context i scratch buffers.
+- [ ] Priorytety: input latency, smooth scrolling, CPU, glyph cache, parse-on-arrival i redraw-on-change.
+- [ ] Mierzyć p50/p95/p99 key-to-PTY, PTY-to-model, model-to-frame i frame-to-present.
+- [ ] Licznik FPS nie zastępuje pomiaru czasu prezentacji.
+
+### Bezpieczeństwo
+- [ ] Limity OSC/DCS/APC, liczby obrazów, dekodowanych wymiarów i łącznego cache.
+- [ ] Wykrywać overflow przed alokacją/stride/pixel count; decode poza UI thread.
+- [ ] Clipboard OSC 52 domyślnie ograniczyć lub wymagać zgody.
+- [ ] OSC 8: walidować schematy i nie otwierać linków bez interakcji.
+- [ ] Traktować escape sequences i multimedia od child process jako niezaufane wejście.
