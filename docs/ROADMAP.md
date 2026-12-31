@@ -193,15 +193,15 @@ The order is deliberate: correctness and observability first, then a real backen
 1. [ ] Add `docs/ARCHITECTURE.md` with a data-flow diagram and crate boundaries.
 2. [x] Add an evidence-based Wayland/event-loop research note: `docs/ARCHITECTURE_RESEARCH_WAYLAND.md`.
 3. [x] Add a final source-backed competitor audit and benchmark policy: `docs/RESEARCH_FINAL_COMPETITIVE_AUDIT.md`.
-4. [ ] Convert its recommendations into reviewed ADRs before selecting the final runtime dependencies.
-4. [ ] Add architecture decision records (ADRs) for the event loop, font stack, GPU, images, and configuration.
-5. [ ] Define MSRV policy and test exactly Rust 1.85 plus stable.
-6. [ ] Require `cargo test --workspace --all-targets --locked`.
-7. [ ] Keep a test that rejects C/C++ files and legacy build files (the CI guard already exists).
-8. [ ] Add `cargo doc --workspace --no-deps` to validation.
-9. [ ] Add a minimal startup smoke test once the application binary exists.
-10. [ ] Record the current performance baseline before major changes.
-11. [ ] Reproduce every bug with a test before changing implementation.
+4. [ ] Convert the research recommendations into reviewed ADRs before selecting final runtime dependencies.
+5. [ ] Add architecture decision records (ADRs) for the event loop, font stack, GPU, images, and configuration.
+6. [ ] Define MSRV policy and test exactly Rust 1.85 plus stable.
+7. [ ] Require `cargo test --workspace --all-targets --locked`.
+8. [ ] Keep a test that rejects C/C++ files and legacy build files (the CI guard already exists).
+9. [ ] Add `cargo doc --workspace --no-deps` to validation.
+10. [ ] Add a minimal startup smoke test once the application binary exists.
+11. [ ] Record the current performance baseline before major changes.
+12. [ ] Reproduce every bug with a test before changing implementation.
 
 **Exit criteria:** stable CI, documented architecture, reproducible tests, and an initial performance baseline.
 
