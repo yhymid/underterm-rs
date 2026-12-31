@@ -1,6 +1,6 @@
 # underterm-rs — Technical Research Catalog
 
-> **Research snapshot: 2026-12-31.** This catalog contains 134 distinct references collected for the project. **Verified** means that the page or its indexed content was checked during this research pass; it does not mean that every page was read in full. This is not a claim that 1,000 websites were individually read. Normative specifications take precedence over blogs, mirrors, and secondary commentary.
+> **Research snapshot: 2026-12-31.** This catalog contains 151 distinct references collected for the project. **Verified** means that the page or its indexed content was checked during this research pass; it does not mean that every page was read in full. This is not a claim that 1,000 websites were individually read. Normative specifications take precedence over blogs, mirrors, and secondary commentary.
 
 ## How to use this catalog
 
@@ -220,3 +220,25 @@ Future research passes should deepen coverage by Wayland protocol, xterm sequenc
 6. **Frame pacing is not presentation measurement.** Frame callbacks regulate redraw scheduling; presentation feedback measures the outcome of a specific commit. Use each for its intended purpose.
 7. **Terminal text layout must remain grid-based.** A shaping library can provide glyph shaping and rasterization, but it must not take ownership of terminal wrapping, cursor placement, or cell occupancy.
 8. **Kitty graphics needs a scene/resource model.** Image transmission and image placement are separate operations; future support needs resource IDs, multiple placements, z-order, scrolling semantics, and strict memory limits.
+
+
+## M. Final competitive implementation audit
+
+145. [Alacritty window context](https://github.com/alacritty/alacritty/blob/master/alacritty/src/window_context.rs) — source-level example of separating PTY I/O onto a dedicated event-loop thread from display/input processing. **Verified.**
+146. [Alacritty vtebench](https://github.com/alacritty/vtebench) — PTY-read throughput benchmark; its README explicitly excludes frame rate and latency, so it must not be used as a general terminal-performance score. **Verified.**
+147. [Alacritty termbenchbot](https://github.com/alacritty/termbenchbot) — automated, configured terminal benchmark runner; useful for repeatable collection, but comparisons still require identical environments. **Verified.**
+148. [Ghostty VT C API](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt.h) — evidence of a separable VT library API for parsing, terminal state, screen, and render-state consumers. **Verified.**
+149. [WezTerm terminal crate](https://github.com/wez/wezterm/blob/main/term/README.md) — standalone terminal model accepting bytes and a caller-provided writer, without owning GUI or PTY. **Verified.**
+150. [WezTerm screen model](https://github.com/wez/wezterm/blob/main/term/src/screen.rs) — primary/alternate screen separation, bounded scrollback representation, and explicit reflow logic. **Verified.**
+151. [WezTerm multiplexer core](https://github.com/wez/wezterm/blob/main/mux/src/lib.rs) — distinct domain/window/tab/pane and PTY management layer; useful evidence for keeping mux out of terminal core. **Verified.**
+
+## N. Final competitive research findings
+
+1. **Keep the terminal model frontend-agnostic.** WezTerm's terminal crate accepts bytes and exposes a screen model without owning a GUI or PTY; this supports Underterm's existing crate separation.
+2. **PTY work must not occupy the UI loop.** Alacritty starts a dedicated PTY I/O thread; Underterm should use a bounded worker and explicit fairness before considering a more complex thread topology.
+3. **Thread count is not a performance feature by itself.** Ghostty documents dedicated read/write/render threads, but Underterm should add threads only when measurements justify synchronization and memory costs.
+4. **Define compatibility oracles explicitly.** Use normative specifications first, xterm behavior where standards are incomplete, then popular terminal behavior; document deliberate deviations.
+5. **Treat throughput and interactivity as different metrics.** vtebench explicitly measures PTY-read throughput only and omits frame rate and latency.
+6. **Keep graphics and multiplexing as separate subsystems.** WezTerm's terminal and mux boundaries provide a useful model; image resources should not be encoded as ordinary text cells.
+7. **Foot is the most relevant Wayland behavior reference.** Its native Wayland focus, fallback, IME, fractional scaling, and low-overhead goals align with Underterm's Linux target, but upstream implementation details must be checked against Codeberg rather than mirrors.
+8. **Benchmark the actual target use case.** Include typing under output load, sparse redraws, scrollback, CJK/emoji, fractional scaling, image decode, idle CPU, and memory—not only bulk text output.
