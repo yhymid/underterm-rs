@@ -268,3 +268,18 @@ Obecny workflow wykonuje Rust-only guard, rustfmt, workspace tests i Clippy. Kol
 - [ ] Mierzyć allocations/frame i cache bytes.
 - [ ] Testować persistent shaping context/cache i eviction.
 - [ ] Dodać frame-to-present measurement z Wayland presentation-time.
+
+
+## 11. Benchmarki porównawcze — dodatkowe wnioski
+
+- [ ] Dodać zestawy workloadów podobne do VTE benchmark / Termbench: dense cells, long lines, scrolling (full/partial/top/bottom region), Unicode/CJK/emoji, kolor per cell, CSI-heavy, image payload.
+- [ ] Mierzyć osobno throughput parsowania i czas do prezentacji. Benchmark typu cat + DSR może sprawdzić, czy parser przetworzył strumień przed odpowiedzią, ale nie dowodzi, że ostatnia klatka została już pokazana.
+- [ ] Dla każdej tabeli wyników podać dokładny commit, wersję terminala, OS/kernel, CPU/GPU, compositor, font, rozmiar okna, scrollback limit, build profile, rozgrzanie cache i liczbę powtórzeń.
+- [ ] Raportować medianę, p90/p95/p99 i rozrzut; nie tylko średnią.
+- [ ] Nie używać wyników z różnych rozmiarów okna, fontów i maszyn do rankingu.
+- [ ] Uwzględnić power/CPU idle i memory footprint; na terminalu ważna jest też praca bez aktywnego outputu.
+- [ ] Traktować feature matrices (np. terminfo.dev) jako testowe snapshoty, nie normatywne specyfikacje.
+- [ ] Nie przepisywać architektury na podstawie marketingowych deklaracji szybkości konkurencji. Z kodu referencyjnego wyciągać hipotezy, a decyzje potwierdzać własnym profilem.
+- [ ] Dodać baseline compatibility profile inspirowany popularnymi terminalami: core VT, modern TUI, rich protocols, Unicode, graphics i IME; raportować każdą kategorię osobno.
+
+Źródła benchmarków i architektury: [Warp performance benchmarks](https://docs.warp.dev/terminal/comparisons/performance/), [Terminfo.dev](https://terminfo.dev/), [Ghostty architecture notes](https://github.com/ghostty-org/ghostty/blob/main/README.md), [Tern benchmark study](https://web.stanford.edu/~kaicui/projects/tern/).
