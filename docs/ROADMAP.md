@@ -1,526 +1,531 @@
-# underterm-rs — pełna roadmapa i status projektu
+# underterm-rs — Complete Roadmap and Project Status
 
-> Stan dokumentacji: 2026-12-31. Gałąź: `rust-rewrite`. Dokument opisuje stan repozytorium i plan dojścia do kompletnego, wydajnego emulatora terminala. Statusy odnoszą się do kodu istniejącego w repo, a nie do samego planu.
+> **Documentation snapshot: 2026-12-31.** Target branch: `rust-rewrite`. This document describes the repository's implementation status and the work required to reach a complete, efficient terminal emulator. Checkboxes describe code that exists in the repository, not merely planned work.
 
-## 1. Cel i zasady projektu
+## 1. Project goal and engineering rules
 
-- Projekt jest pełnym rewrite'em Rust projektu [tarilka0gg/underterm](https://github.com/tarilka0gg/underterm).
-- Docelowo: lekki, szybki emulator terminala dla Wayland i X11, z obsługą grafiki Kitty i obrazów/wideo pod tekstem.
-- Gałąź `rust-rewrite` ma pozostać **100% Rust**:
-  - bez plików źródłowych C/C++;
-  - bez nagłówków C/C++;
-  - bez Makefile/CMake/Meson i pozostałości starego build systemu;
-  - bez linkowania ani uruchamiania upstreamowego programu C jako runtime;
-  - upstream może być używany jako zewnętrzna referencja zachowania.
-- Zachować rozdział odpowiedzialności:
-  - core nie zna systemu okienkowego;
-  - parser dekoduje strumień bajtów i emituje zdarzenia;
-  - terminal stosuje zdarzenia do ekranów i scrollbacku;
-  - session zarządza PTY i procesem;
-  - renderer zamienia stan terminala na piksele;
-  - frontend Wayland/X11 obsługuje okno, wejście, prezentację i zdarzenia systemowe.
-- Preferować safe Rust. Workspace ma `unsafe_code = "forbid"`; nie luzować tego globalnie tylko po to, aby łatwiej zrobić mmap. Jeśli niezbędny będzie kod unsafe, powinien być wydzielony do minimalnego, osobnego modułu/crate'u z uzasadnieniem, invariants i testami.
-- Nie deklarować zgodności z upstreamem na podstawie podobnego wyglądu lub pojedynczych testów. Każdy istotny obszar musi mieć testy i udokumentowane różnice.
+- This project is a full Rust rewrite of [tarilka0gg/underterm](https://github.com/tarilka0gg/underterm).
+- Long-term target: a lightweight, fast terminal emulator for Wayland and X11, with Kitty graphics support and image/video capabilities beneath terminal text.
+- The `rust-rewrite` branch must remain **100% Rust**:
+  - no C/C++ source files;
+  - no C/C++ headers;
+  - no Makefile/CMake/Meson or remnants of the old build system;
+  - no linking or launching the upstream C program as a runtime dependency;
+  - upstream may be used as an external behavioral reference.
+- Preserve clear subsystem boundaries:
+  - core does not know about the window system;
+  - parser decodes byte streams and emits operations/events;
+  - terminal applies those operations to screens and scrollback;
+  - session manages PTY and child process;
+  - renderer converts terminal state into pixels;
+  - Wayland/X11 frontends manage windows, input, presentation, and platform events.
+- Prefer safe Rust. The workspace currently forbids unsafe code globally. Do not relax this policy merely to make mmap easier. If unsafe code becomes unavoidable, isolate it in the smallest possible module/crate and document its justification, invariants, and tests.
+- Do not claim upstream compatibility based on similar appearance or a small number of tests. Every important area needs tests and documented differences.
 
-## 2. Stan repozytorium — co już jest zrobione
+## 2. Repository status — implemented work
 
-Dokumentacja zresearchowana i zaktualizowana na branchu `rust-rewrite` dnia 2026-12-31. Najnowszy stan kodu bazowego opisywany w tej roadmapie to commit `b019e0fea7bd5dc8dca9d7a564f118f2929209fc`; późniejsze commity w tej serii zmieniają dokumentację, nie implementację runtime. Poprzedni CI run #181 dla kodu bazowego przeszedł Rust-only guard, rustfmt, workspace tests i Clippy. CI dla nowych commitów dokumentacyjnych należy sprawdzić osobno.
+The research and documentation pass was updated on `rust-rewrite` on 2026-12-31. The runtime-code baseline described here is commit `b019e0fea7bd5dc8dca9d7a564f118f2929209fc`; later commits in that series update documentation rather than runtime implementation. Earlier CI run #181 passed the Rust-only guard, rustfmt, workspace tests, and Clippy for that implementation baseline. CI for later documentation commits must be checked separately.
 
-### 2.1 Workspace i crate'y
+### 2.1 Workspace and crates
 
-- [x] `underterm-core` — niezależny model ekranu.
-- [x] `underterm-parser` — parser VT/ANSI oparty o `vte`.
-- [x] `underterm-scrollback` — ograniczona historia przewiniętych wierszy.
-- [x] `underterm-session` — podstawowa warstwa PTY i cykl życia procesu, oparta o `portable-pty`.
-- [x] `underterm-terminal` — orkiestracja ekranów i kodowanie wejścia terminala.
-- [x] `underterm-renderer` — renderer CPU oparty o `fontdue`.
-- [x] `underterm-wayland` — prymitywy buforów SHM, damage, puli buforów i stanu okna; **nie jest jeszcze klientem Wayland**.
-- [x] Workspace Cargo, Rust 2024 edition, MSRV zadeklarowany jako Rust 1.85.
-- [x] Globalny lint zabraniający unsafe.
-- [x] CI dla branch `rust-rewrite`: Rust-only guard, `cargo fmt`, `cargo test`, `cargo clippy`.
-- [x] Zasada, że nie dodajemy starego kodu C do gałęzi rewrite.
+- [x] `underterm-core` — independent screen model.
+- [x] `underterm-parser` — VT/ANSI parser built on `vte`.
+- [x] `underterm-scrollback` — bounded history of scrolled rows.
+- [x] `underterm-session` — basic PTY and process-lifecycle layer using `portable-pty`.
+- [x] `underterm-terminal` — screen orchestration and terminal input encoding.
+- [x] `underterm-renderer` — CPU renderer built on `fontdue`.
+- [x] `underterm-wayland` — SHM buffer, damage, buffer-pool, and window-state primitives; **not yet a Wayland client**.
+- [x] Cargo workspace using the Rust 2024 edition and declaring Rust 1.85 as MSRV.
+- [x] Global lint forbidding unsafe code.
+- [x] CI for `rust-rewrite`: Rust-only guard, `cargo fmt`, `cargo test`, and `cargo clippy`.
+- [x] Policy prohibiting legacy C code in the rewrite branch.
 
 ### 2.2 `underterm-core`
 
-- [x] Siatka komórek terminala, kursor, atrybuty i kolory.
-- [x] Kolory domyślne, indeksowane i RGB.
-- [x] Atrybuty: bold, faint, italic, underline, blink, inverse, hidden, strikethrough.
-- [x] Szerokość komórek i komórki kontynuacji dla szerokich znaków.
-- [x] Unicode width przez `unicode-width`.
-- [x] Wraparound i delayed wrap.
-- [x] Line feed, carriage return, backspace, tab.
-- [x] Scroll region, scroll up/down.
-- [x] Insert/delete chars i lines.
-- [x] Erase chars/line/display.
-- [x] Hyperlink ID w komórkach.
-- [x] Czyszczenie osieroconych komórek wide glyph po edycjach wiersza i resize.
-- [x] Fallible allocation i kontrola przepełnień wymiarów.
-- [x] Reset ekranu przywraca domyślny wraparound, saved cursor, rendition i hyperlink.
-- [ ] Reflow logicznych linii podczas zmiany szerokości.
-- [ ] Pełna obsługa grapheme clusters, combining marks, variation selectors, emoji ZWJ.
-- [ ] Tab stops jako konfigurowalny stan terminala (jeśli nie są jeszcze kompletne).
-- [ ] Testy różnicowe zachowania core względem referencyjnego terminala.
+- [x] Terminal cell grid, cursor, attributes, and colors.
+- [x] Default, indexed, and RGB colors.
+- [x] Bold, faint, italic, underline, blink, inverse, hidden, and strikethrough attributes.
+- [x] Cell-width handling and continuation cells for wide characters.
+- [x] Unicode width through `unicode-width`.
+- [x] Wraparound and delayed wrap.
+- [x] Line feed, carriage return, backspace, and tab.
+- [x] Scroll regions and scroll up/down.
+- [x] Insert/delete characters and lines.
+- [x] Erase characters, line, and display.
+- [x] Hyperlink identifiers stored in cells.
+- [x] Cleanup of orphaned wide-glyph cells after row edits and resize.
+- [x] Fallible allocation and dimension-overflow checks.
+- [x] Screen reset restores default wraparound, saved cursor, rendition, and hyperlink state.
+- [ ] Logical-line reflow when terminal width changes.
+- [ ] Complete grapheme-cluster, combining-mark, variation-selector, and emoji-ZWJ handling.
+- [ ] Configurable tab-stop state, if not already complete.
+- [ ] Differential tests against a reference terminal.
 
 ### 2.3 `underterm-parser`
 
-- [x] Parser inkrementalny strumienia bajtów przez `vte`.
-- [x] CSI: ruch kursora, erase, insert/delete, scroll region.
-- [x] SGR semicolon i colon, kolory truecolor/indexed.
-- [x] OSC 8 hyperlinks z limitem liczby unikalnych linków.
-- [x] DEC private mode events i możliwość wznowienia parsowania po zmianie trybu.
-- [x] Scrollback rows dla hard linefeed, soft wrap i jawnego CSI scroll up.
+- [x] Incremental byte-stream parser using `vte`.
+- [x] CSI cursor movement, erase, insert/delete, and scroll-region operations.
+- [x] SGR semicolon and colon forms, indexed colors, and true color.
+- [x] OSC 8 hyperlinks with a limit on unique links.
+- [x] DEC private-mode events and the ability to resume parsing after a mode change.
+- [x] Scrollback rows for hard line feed, soft wrap, and explicit CSI scroll-up.
 - [x] Origin mode `?6`.
-- [x] ED3 (`CSI 3 J`) jako osobny sygnał czyszczenia historii.
-- [x] ESC 7/8/D/E/M: save/restore cursor, IND, NEL, RI.
-- [x] RIS (`ESC c`) jako sygnał pełnego resetu.
-- [ ] Pełny katalog CSI/ESC/OSC/DCS i odpowiedzi terminala.
-- [ ] Bezpieczne limity dla wszystkich buforów parametrów i payloadów.
-- [ ] DCS passthrough i odpowiednia obsługa nieznanych sekwencji.
-- [ ] Synchronized output (`?2026`) i poprawne buforowanie aktualizacji.
-- [ ] DECRQM/DECRQSS oraz odpowiedzi na zapytania aplikacji.
-- [ ] Pełna obsługa tab stops, charset designation i trybów DEC.
-- [ ] Testy fuzzingowe parsera i testy każdego podziału sekwencji między porcje wejścia.
+- [x] ED3 (`CSI 3 J`) as a separate scrollback-clear signal.
+- [x] ESC 7/8/D/E/M: save/restore cursor, IND, NEL, and RI.
+- [x] RIS (`ESC c`) as a full-reset signal.
+- [ ] Full CSI/ESC/OSC/DCS sequence coverage and terminal responses.
+- [ ] Safe limits for every parameter buffer and payload.
+- [ ] DCS passthrough and well-defined handling of unknown sequences.
+- [ ] Synchronized output (`?2026`) and correct update batching.
+- [ ] DECRQM/DECRQSS and responses to application queries.
+- [ ] Complete tab-stop, character-set designation, and DEC-mode handling.
+- [ ] Parser fuzzing and tests for every possible split point across input chunks.
 
 ### 2.4 `underterm-scrollback`
 
-- [x] Ograniczony FIFO historii.
-- [x] Konfigurowalny limit zachowanych wierszy.
-- [x] Metadane soft-wrap.
-- [x] Integracja z wierszami wypychanymi przez parser/terminal.
-- [ ] Reflow logicznych linii po resize.
-- [ ] Polityka limitu pamięci w bajtach, nie tylko liczbie wierszy.
-- [ ] Opcjonalna kompresja zimnej historii.
-- [ ] Scrollback viewport, scroll offset, selection anchors.
-- [ ] Testy długotrwałego obciążenia i stabilności pamięci.
+- [x] Bounded FIFO history.
+- [x] Configurable retained-row limit.
+- [x] Soft-wrap metadata.
+- [x] Integration with rows emitted by parser/terminal.
+- [ ] Logical-line reflow after resize.
+- [ ] Memory-budget policy measured in bytes, not only row count.
+- [ ] Optional compression of cold history.
+- [ ] Scrollback viewport, scroll offset, and selection anchors.
+- [ ] Long-running stress tests and memory-stability validation.
 
 ### 2.5 `underterm-session`
 
-- [x] Podstawowe tworzenie PTY.
-- [x] Start procesu potomnego i API wejścia/wyjścia/resize.
-- [x] Konfiguracja środowiska terminala.
-- [ ] Nieblokujące, asynchroniczne czytanie i zapis.
-- [ ] Integracja z event loop frontendów.
-- [ ] Obsługa SIGCHLD, reap child, statusu wyjścia.
-- [ ] Poprawne zamykanie: SIGHUP/SIGTERM, timeout, SIGKILL jako ostateczność.
-- [ ] Obsługa błędów spawn/partial initialization i pełne sprzątanie zasobów.
-- [ ] Resize propagation do PTY przez TIOCSWINSZ i SIGWINCH.
-- [ ] Backpressure: ograniczone kolejki wejścia/wyjścia i brak nieograniczonego buforowania.
-- [ ] Testy: proces kończy się sam, ignoruje sygnał, tworzy dużo outputu, zamyka stdin, kończy się z kodem błędu.
-- [ ] Testy na Linux i innych wspieranych platformach.
+- [x] Basic PTY creation.
+- [x] Child-process startup and input/output/resize APIs.
+- [x] Terminal environment configuration.
+- [ ] Nonblocking asynchronous reads and writes.
+- [ ] Integration with frontend event loops.
+- [ ] SIGCHLD handling, child reaping, and exit status.
+- [ ] Correct shutdown: SIGHUP/SIGTERM, timeout, then SIGKILL as a last resort.
+- [ ] Error handling for spawn/partial initialization and complete resource cleanup.
+- [ ] PTY resize propagation through TIOCSWINSZ and SIGWINCH.
+- [ ] Backpressure: bounded input/output queues and no unbounded buffering.
+- [ ] Tests for self-exiting child, ignored signals, heavy output, closed stdin, and nonzero exit.
+- [ ] Tests on Linux and any other supported platforms.
 
 ### 2.6 `underterm-terminal`
 
-- [x] Primary/alternate screen.
-- [x] Tryby application cursor, origin, wraparound, cursor visibility.
-- [x] Tryby alternate screen `?47`, `?1047`, `?1049`.
-- [x] Mouse tracking basic/button-motion/any-motion.
-- [x] SGR mouse i legacy X10.
+- [x] Primary and alternate screens.
+- [x] Application cursor, origin, wraparound, and cursor-visibility modes.
+- [x] Alternate-screen modes `?47`, `?1047`, and `?1049`.
+- [x] Basic, button-motion, and any-motion mouse tracking.
+- [x] SGR mouse and legacy X10 encoding.
 - [x] Focus reporting.
 - [x] Bracketed paste.
-- [x] Kodowanie klawiszy i modyfikatorów.
-- [x] ED3 czyści scrollback bez czyszczenia widocznego ekranu.
-- [x] RIS resetuje oba ekrany, scrollback i tryby.
-- [ ] Pełna macierz trybów DEC/xterm.
-- [ ] Keyboard protocol rozszerzony (np. Kitty keyboard protocol), jeśli zgodny z kierunkiem produktu.
-- [ ] Clipboard OSC 52 z polityką bezpieczeństwa i zgodą użytkownika.
-- [ ] Selection model: zaznaczanie, kopiowanie, link detection.
-- [ ] Synchronized output i batching zmian.
-- [ ] Testy zachowania programów TUI (vim, tmux, htop, less, shells, editors).
+- [x] Key and modifier encoding.
+- [x] ED3 clears scrollback without clearing the visible screen.
+- [x] RIS resets both screens, scrollback, and modes.
+- [ ] Full DEC/xterm mode matrix.
+- [ ] Extended keyboard protocol (for example Kitty keyboard protocol), if aligned with product direction.
+- [ ] OSC 52 clipboard with security policy and user consent.
+- [ ] Selection model: selecting, copying, and link detection.
+- [ ] Synchronized output and update batching.
+- [ ] TUI behavior tests (vim, tmux, htop, less, shells, and editors).
 
 ### 2.7 `underterm-renderer`
 
 - [x] CPU RGBA frame.
-- [x] Rasteryzacja glifów przez `fontdue`.
-- [x] Ograniczony cache glifów.
-- [x] Reuse `render_into`.
-- [x] Kolory, inverse, faint, bold, italic syntetyczny, underline, strikethrough.
-- [x] Fallible allocation i kontrola rozmiaru frame.
-- [ ] Rysowanie kursora i kształty kursora.
-- [ ] Font discovery i fallback systemowy.
-- [ ] Shaping tekstu i ligatury (np. HarfBuzz), z zachowaniem semantyki komórek terminala.
-- [ ] Combining marks, emoji, grapheme cluster composition.
-- [ ] Blink timing i redukcja redraw przy blink.
-- [ ] GPU renderer (opcjonalny, dopiero po benchmarkach CPU).
-- [ ] Renderer damage-aware, żeby nie renderować całego ekranu po zmianie pojedynczej komórki.
-- [ ] Cache linii/wierszy lub tile cache, jeśli pomiary wykażą korzyść.
-- [ ] Testy golden image i porównania pixel-diff.
+- [x] Glyph rasterization through `fontdue`.
+- [x] Bounded glyph cache.
+- [x] Reusable `render_into` path.
+- [x] Colors, inverse, faint, bold, synthetic italic, underline, and strikethrough.
+- [x] Fallible allocation and frame-size validation.
+- [ ] Cursor drawing and cursor shapes.
+- [ ] System font discovery and fallback.
+- [ ] Text shaping and ligatures (for example HarfBuzz), while preserving terminal-cell semantics.
+- [ ] Combining marks, emoji, and grapheme-cluster composition.
+- [ ] Blink timing and reduced redraw work during blink.
+- [ ] Optional GPU renderer, only after CPU benchmarks.
+- [ ] Damage-aware rendering so a single-cell change does not require a full-screen repaint.
+- [ ] Line/row or tile cache if measurements demonstrate a benefit.
+- [ ] Golden-image tests and pixel-diff comparisons.
 
 ### 2.8 `underterm-wayland`
 
-- [x] Format SHM ARGB8888/XRGB8888.
-- [x] Walidacja wymiarów, stride i rozmiaru puli.
-- [x] Konwersja kanałów i premultiplication dla ARGB.
-- [x] Aktualizacja całego frame i prostokątnych regionów.
-- [x] Buffer pool: Available/Rendering/InFlight.
-- [x] Damage tracker: clipping, merge, limit prostokątów, full-surface fallback.
-- [x] Window state: logiczny/fizyczny rozmiar, integer scale, configure staging, serial handoff.
-- [x] Coalescing redraw i frame callback pacing.
-- [ ] Połączenie z `wl_display` i obsługa błędów połączenia.
-- [ ] Registry i binding wymaganych globali.
-- [ ] `wl_compositor`, `wl_shm`, `xdg_wm_base`.
-- [ ] `wl_surface`, `xdg_surface`, `xdg_toplevel`.
-- [ ] Rzeczywisty mmap-backed SHM pool i buforów.
-- [ ] Ack configure serial w prawidłowym momencie.
-- [ ] Commit surface, buffer release i resize bez używania bufora in-flight.
-- [ ] Event queue/event loop i frame callbacks.
-- [ ] Keyboard przez `wl_seat`/`wl_keyboard`, keymap XKB.
-- [ ] Pointer, wheel, buttons, focus.
-- [ ] HiDPI, fractional scaling (jeśli protokół dostępny), output change.
-- [ ] Clipboard/primary selection przez odpowiednie protokoły.
-- [ ] Testy na kilku compositorach (np. Sway, KWin, GNOME/Mutter).
+- [x] SHM ARGB8888/XRGB8888 formats.
+- [x] Dimension, stride, and pool-size validation.
+- [x] Channel conversion and ARGB premultiplication.
+- [x] Full-frame and rectangular-region updates.
+- [x] Buffer pool states: Available/Rendering/InFlight.
+- [x] Damage tracker: clipping, merging, rectangle limit, and full-surface fallback.
+- [x] Window state: logical/physical size, integer scale, configure staging, and serial handoff.
+- [x] Redraw coalescing and frame-callback pacing.
+- [ ] Connect to `wl_display` and handle connection errors.
+- [ ] Registry discovery and binding of required globals.
+- [ ] Bind `wl_compositor`, `wl_shm`, and `xdg_wm_base`.
+- [ ] Create `wl_surface`, `xdg_surface`, and `xdg_toplevel`.
+- [ ] Real mmap-backed SHM pool and buffers.
+- [ ] Acknowledge configure serials at the correct point in the lifecycle.
+- [ ] Commit surfaces, process buffer release, and resize without reusing in-flight buffers.
+- [ ] Event queue/event loop and frame callbacks.
+- [ ] Keyboard through `wl_seat`/`wl_keyboard` and XKB keymaps.
+- [ ] Pointer, wheel, buttons, and focus.
+- [ ] HiDPI, fractional scaling (when protocol is available), and output changes.
+- [ ] Clipboard/primary selection through the relevant protocols.
+- [ ] Test on multiple compositors, such as Sway, KWin, and GNOME/Mutter.
 
-### 2.9 Brakujące części produktu
+### 2.9 Missing product components
 
-- [ ] Binarka aplikacji i entry point.
-- [ ] CLI: uruchamianie komendy, shell, katalog roboczy, env, tytuł.
-- [ ] Konfiguracja i reload bez restartu.
-- [ ] Font configuration, rozmiar, spacing, kolory, opacity.
-- [ ] Logowanie diagnostyczne z poziomami i bez zalewania stderr.
+- [ ] Application binary and entry point.
+- [ ] CLI for command/shell, working directory, environment, and title.
+- [ ] Configuration and reload without restarting.
+- [ ] Font configuration, size, spacing, colors, and opacity.
+- [ ] Diagnostic logging with levels and without flooding stderr.
 - [ ] X11 frontend.
 - [ ] Kitty Graphics Protocol.
-- [ ] Obrazy w scrollbacku i poprawne usuwanie zasobów.
-- [ ] Wideo: transport/aktualizacja klatek, synchronizacja, throttling i lifecycle.
-- [ ] Packaging, instalacja, desktop entry, ikony, man page.
-- [ ] Dokumentacja użytkownika i troubleshooting.
-- [ ] Release workflow, wersjonowanie, changelog, artefakty.
+- [ ] Images in scrollback and correct resource cleanup.
+- [ ] Video: frame transport/update, synchronization, throttling, and lifecycle.
+- [ ] Packaging, installation, desktop entry, icons, and man page.
+- [ ] User documentation and troubleshooting.
+- [ ] Release workflow, versioning, changelog, and artifacts.
 
-## 3. Roadmapa realizacji — od małych zadań do dużych
+## 3. Delivery roadmap — from foundational work to product
 
-Kolejność jest celowa: najpierw poprawność i obserwowalność, potem backend, a dopiero później kosztowne funkcje i optymalizacje. Nie przeskakiwać do GPU/codeców, gdy podstawowy pipeline nie ma pomiarów.
+The order is deliberate: correctness and observability first, then a real backend, then expensive features and optimization. Do not jump to GPU rendering or codecs before the basic pipeline has measurements.
 
-### Etap 0 — zabezpieczenie fundamentu
+### Phase 0 — secure the foundation
 
-1. [ ] Dodać `docs/ARCHITECTURE.md` z diagramem przepływu danych i granicami crate'ów.
-2. [ ] Dodać ADR (Architecture Decision Records) dla: event loop, font stack, GPU, obrazów, konfiguracji.
-3. [ ] Ustalić policy MSRV i testować dokładnie Rust 1.85 plus stable.
-4. [ ] Dodać `cargo test --workspace --all-targets --locked` jako wymagany check.
-5. [ ] Dodać test, który sprawdza brak plików C/C++ i legacy build files (już istnieje guard w CI).
-6. [ ] Dodać `cargo doc --workspace --no-deps` do walidacji.
-7. [ ] Dodać minimalny smoke test uruchomienia przyszłej binarki.
-8. [ ] Zapisać obecny benchmark baseline przed większymi zmianami.
-9. [ ] Każdy bug reprodukować testem, następnie poprawiać implementację.
+1. [ ] Add `docs/ARCHITECTURE.md` with a data-flow diagram and crate boundaries.
+2. [ ] Add architecture decision records (ADRs) for the event loop, font stack, GPU, images, and configuration.
+3. [ ] Define MSRV policy and test exactly Rust 1.85 plus stable.
+4. [ ] Require `cargo test --workspace --all-targets --locked`.
+5. [ ] Keep a test that rejects C/C++ files and legacy build files (the CI guard already exists).
+6. [ ] Add `cargo doc --workspace --no-deps` to validation.
+7. [ ] Add a minimal startup smoke test once the application binary exists.
+8. [ ] Record the current performance baseline before major changes.
+9. [ ] Reproduce every bug with a test before changing implementation.
 
-**Kryterium wyjścia:** stabilny CI, opis architektury, reprodukowalne testy i pierwszy baseline wydajności.
+**Exit criteria:** stable CI, documented architecture, reproducible tests, and an initial performance baseline.
 
-### Etap 1 — terminal correctness
+### Phase 1 — terminal correctness
 
-1. [ ] Zbudować tabelę obsługiwanych sekwencji: nazwa, bajty, efekt, test, status.
-2. [ ] Dodać parser tests dla każdej sekwencji w porcjach 1 bajt, losowych chunkach i całym buforze.
-3. [ ] Dodać testy granic parametrów CSI/OSC/DCS i malformed input.
-4. [ ] Uzupełnić DECSC/DECRC o wymagany zakres stanu zgodny z referencją; nie zakładać, że zapis samej pozycji wystarcza.
-5. [ ] Zweryfikować tab stops, charset, scroll region, origin mode i wrap semantics.
-6. [ ] Dodać grapheme clusters i combining marks; osobno rozróżnić scalar value, grapheme cluster i terminal cell.
-7. [ ] Dodać resize tests dla wide chars, soft-wrap i cursor.
-8. [ ] Zaimplementować scrollback reflow z anchorami viewportu.
-9. [ ] Dodać synchronized output i ograniczenia pamięci.
-10. [ ] Wprowadzić testy aplikacyjne TUI oraz fixtures z rzeczywistych sesji.
+1. [ ] Build a supported-sequence matrix: name, bytes, effect, test, and status.
+2. [ ] Test every parser sequence as one buffer, one-byte chunks, and randomized chunks.
+3. [ ] Add boundary tests for CSI/OSC/DCS parameters and malformed input.
+4. [ ] Verify DECSC/DECRC save/restore the required state according to the reference; do not assume saving only the cursor position is sufficient.
+5. [ ] Verify tab stops, character sets, scroll regions, origin mode, and wrap semantics.
+6. [ ] Add grapheme clusters and combining marks; distinguish scalar values, grapheme clusters, and terminal cells.
+7. [ ] Add resize tests for wide characters, soft wrap, and cursor behavior.
+8. [ ] Implement scrollback reflow with viewport anchors.
+9. [ ] Implement synchronized output and memory limits.
+10. [ ] Add application-level TUI tests and fixtures captured from real sessions.
 
-**Kryterium wyjścia:** parser i model ekranu przechodzą test suite oraz nie psują typowych TUI.
+**Exit criteria:** parser and screen model pass the conformance suite and do not break common TUI applications.
 
-### Etap 2 — PTY i procesy
+### Phase 2 — PTY and process management
 
-1. [ ] Zdefiniować API sesji: start, read-ready, write, resize, signal, shutdown, exit status.
-2. [ ] Zaimplementować nieblokujące IO i bounded queues.
-3. [ ] Zaimplementować child watcher/reaping.
-4. [ ] Ustalić shutdown policy i timeouty.
-5. [ ] Propagować resize do PTY.
-6. [ ] Dodać testy backpressure, output burst, child exit, broken pipe, EINTR i partial writes.
-7. [ ] Dodać telemetrię: bytes in/out, queue depth, child state, IO latency.
-8. [ ] Zintegrować session z abstrakcją event loop bez zależności od konkretnego frontend'u.
+1. [ ] Define the session API: start, read-ready, write, resize, signal, shutdown, and exit status.
+2. [ ] Implement nonblocking I/O and bounded queues.
+3. [ ] Implement child watching and reaping.
+4. [ ] Define shutdown policy and timeouts.
+5. [ ] Propagate resize events to the PTY.
+6. [ ] Test backpressure, output bursts, child exit, broken pipes, EINTR, and partial writes.
+7. [ ] Add telemetry: bytes in/out, queue depth, child state, and I/O latency.
+8. [ ] Integrate session with an event-loop abstraction that does not depend on a particular frontend.
 
-**Kryterium wyjścia:** długotrwały proces shell/TUI działa bez blokowania UI, wycieków i nieograniczonego wzrostu pamięci.
+**Exit criteria:** a long-running shell/TUI works without blocking the UI, leaking resources, or allowing unbounded memory growth.
 
-### Etap 3 — działający Wayland MVP
+### Phase 3 — working Wayland MVP
 
-1. [ ] Wybrać `wayland-client` i `wayland-protocols`; potwierdzić wersje i MSRV w Cargo.lock.
-2. [ ] Zbudować moduł połączenia i registry; wykrywać brak wymaganych globali.
-3. [ ] Bind compositor, shm, xdg_wm_base.
-4. [ ] Utworzyć surface, xdg_surface i xdg_toplevel.
-5. [ ] Obsłużyć pierwsze configure, ack serial i dopiero potem commit.
-6. [ ] Dodać rzeczywiste SHM pool/buffers z poprawnym rozmiarem, stride, mmap i ownership.
-7. [ ] Utrzymywać co najmniej dwa bufory, nie modyfikować in-flight.
-8. [ ] Obsłużyć wl_buffer.release i bezpieczne ponowne użycie.
-9. [ ] Podłączyć damage tracking do commit.
-10. [ ] Podłączyć frame callback i ograniczyć render do potrzebnej częstotliwości.
-11. [ ] Dodać keyboard/keymap i pointer.
-12. [ ] Zintegrować event loop z PTY.
-13. [ ] Uruchomić shell w oknie i pokazać tekst.
-14. [ ] Testować resize, minimize, close, compositor restart, HiDPI.
-15. [ ] Testować Sway, KWin i Mutter; dokumentować ograniczenia protokołów.
+1. [ ] Select `wayland-client` and `wayland-protocols`; verify versions and MSRV in Cargo.lock.
+2. [ ] Build connection and registry modules; detect missing required globals.
+3. [ ] Bind compositor, SHM, and xdg_wm_base.
+4. [ ] Create surface, xdg_surface, and xdg_toplevel.
+5. [ ] Handle initial configure, acknowledge its serial, and only then commit.
+6. [ ] Add real SHM pools/buffers with correct size, stride, mmap, and ownership.
+7. [ ] Keep at least two buffers; never modify a buffer that is in flight.
+8. [ ] Handle wl_buffer.release and safe buffer reuse.
+9. [ ] Connect damage tracking to surface commits.
+10. [ ] Connect frame callbacks and render only as often as needed.
+11. [ ] Add keyboard/keymap and pointer input.
+12. [ ] Integrate the event loop with PTY I/O.
+13. [ ] Start a shell in the window and display text.
+14. [ ] Test resize, minimize, close, compositor restart, and HiDPI.
+15. [ ] Test Sway, KWin, and Mutter; document protocol-version limitations.
 
-**Kryterium wyjścia:** terminal otwiera okno Wayland, renderuje tekst, przyjmuje klawiaturę, obsługuje resize i poprawnie zamyka PTY.
+**Exit criteria:** the terminal opens a Wayland window, renders text, accepts keyboard input, handles resize, and shuts down the PTY correctly.
 
-### Etap 4 — renderer i typografia
+### Phase 4 — renderer and typography
 
-1. [ ] Dodać font discovery z cache.
-2. [ ] Dodać font fallback per grapheme cluster.
-3. [ ] Zintegrować shaping (HarfBuzz) i rasteryzację (np. FreeType) dopiero po ustaleniu architektury fontów.
-4. [ ] Zapewnić monospace cell metrics i kontrolę ligatur.
-5. [ ] Obsłużyć combining marks, variation selectors, emoji ZWJ.
-6. [ ] Dodać kursory block/beam/underline i blink.
-7. [ ] Dodać golden tests dla kolorów, glyph metrics i clippingu.
-8. [ ] Wdrożyć dirty rows/cells i partial redraw.
-9. [ ] Benchmarkować CPU renderer; dopiero potem ocenić GPU.
-10. [ ] Zachować fallback CPU dla słabszego sprzętu i debugowania.
+1. [ ] Add cached font discovery.
+2. [ ] Add font fallback per grapheme cluster.
+3. [ ] Integrate shaping (HarfBuzz) and rasterization (for example FreeType) after deciding the font architecture.
+4. [ ] Preserve monospace cell metrics and provide explicit ligature control.
+5. [ ] Handle combining marks, variation selectors, and emoji ZWJ sequences.
+6. [ ] Add block/beam/underline cursors and blink behavior.
+7. [ ] Add golden tests for colors, glyph metrics, and clipping.
+8. [ ] Implement dirty rows/cells and partial redraw.
+9. [ ] Benchmark the CPU renderer before evaluating GPU rendering.
+10. [ ] Keep a CPU fallback for weaker hardware and diagnostics.
 
-**Kryterium wyjścia:** poprawny Unicode, niski input-to-photon latency i brak pełnego repaintu przy każdej zmianie.
+**Exit criteria:** correct Unicode rendering, low input-to-photon latency, and no full repaint for every small update.
 
-### Etap 5 — X11 frontend
+### Phase 5 — X11 frontend
 
-1. [ ] Oddzielić frontend od terminal core przez wspólny interfejs window backend.
-2. [ ] Wybrać bibliotekę/protokół (np. `x11rb`) po przeglądzie API.
-3. [ ] Window lifecycle, expose, resize, DPI, clipboard, keyboard/pointer.
-4. [ ] Integracja z tym samym rendererem i session.
-5. [ ] Testy Xorg i XWayland.
-6. [ ] Sprawdzić, czy X11 nie wymusza zależności Wayland w buildzie i odwrotnie.
+1. [ ] Separate the frontend from terminal core through a shared window-backend interface.
+2. [ ] Select a library/protocol (for example `x11rb`) after API review.
+3. [ ] Implement window lifecycle, expose, resize, DPI, clipboard, keyboard, and pointer.
+4. [ ] Reuse the same renderer and session layer.
+5. [ ] Test on Xorg and XWayland.
+6. [ ] Ensure X11 does not force Wayland dependencies into builds, and vice versa.
 
-**Kryterium wyjścia:** ten sam terminal core działa na X11 bez duplikacji logiki.
+**Exit criteria:** the same terminal core runs on X11 without duplicated terminal logic.
 
-### Etap 6 — Kitty Graphics Protocol i multimedia
+### Phase 6 — Kitty Graphics Protocol and multimedia
 
-1. [ ] Przeanalizować aktualną specyfikację Kitty Graphics Protocol.
-2. [ ] Parser transportu: APC, chunking, base64, limity rozmiaru i walidacja.
-3. [ ] Obsłużyć image IDs, placements, deletion i lifecycle.
-4. [ ] Warstwa decode formatów przez bezpieczne biblioteki.
-5. [ ] Cache obrazów z budżetem pamięci i eviction policy.
-6. [ ] Kompozycja obrazów pod/nad tekstem, alpha blending i clipping.
-7. [ ] Obrazy muszą przewijać się z właściwymi liniami i znikać wraz z historią.
-8. [ ] Dodać testy protocol fixtures i golden images.
-9. [ ] Dopiero potem wideo: frame scheduling, decode queue, drop frames przy przeciążeniu, sync do refresh.
-10. [ ] Dodać throttling i limity CPU/GPU/memory dla nieufnych payloadów.
+1. [ ] Review the current Kitty Graphics Protocol specification.
+2. [ ] Implement transport parsing: APC, chunking, base64, size limits, and validation.
+3. [ ] Support image IDs, placements, deletion, and lifecycle.
+4. [ ] Decode formats through maintained, safe libraries.
+5. [ ] Add an image cache with memory budget and eviction policy.
+6. [ ] Composite images below/above text with alpha blending and clipping.
+7. [ ] Ensure images scroll with the correct lines and disappear when their history is evicted.
+8. [ ] Add protocol fixtures and golden-image tests.
+9. [ ] Add video only after still images: frame scheduling, decode queue, overload frame dropping, and refresh synchronization.
+10. [ ] Enforce CPU/GPU/memory limits for untrusted payloads.
 
-**Kryterium wyjścia:** grafika zgodna ze specyfikacją, stabilna pamięć i brak blokowania wpisywania tekstu przez dekodowanie.
+**Exit criteria:** graphics behavior matches the selected protocol, memory remains bounded, and decoding does not block typing.
 
-### Etap 7 — konfiguracja, UX, wydania
+### Phase 7 — configuration, UX, and releases
 
-1. [ ] Format konfiguracji i schema/versioning.
-2. [ ] Config defaults, validation, migration, reload.
-3. [ ] CLI: shell/command, cwd, env, title, font, dimensions, logging.
-4. [ ] Clipboard/selection, URL handling i accessibility.
-5. [ ] Packaging dla dystrybucji Linux, desktop file, ikony, man page.
-6. [ ] Release CI: testy, artefakty, SBOM, checksums, podpisy jeśli wymagane.
-7. [ ] User docs, FAQ, troubleshooting.
-8. [ ] Test upgrade/config migration i testy instalacji na czystym systemie.
+1. [ ] Define configuration format, schema, and versioning.
+2. [ ] Implement defaults, validation, migration, and reload.
+3. [ ] Add CLI options for shell/command, cwd, environment, title, font, dimensions, and logging.
+4. [ ] Add clipboard/selection, URL handling, and accessibility.
+5. [ ] Package for Linux distributions with desktop file, icons, and man page.
+6. [ ] Add release CI: tests, artifacts, SBOM, checksums, and signatures if required.
+7. [ ] Write user documentation, FAQ, and troubleshooting guide.
+8. [ ] Test upgrades/config migration and installation on a clean system.
 
-**Kryterium wyjścia:** użytkownik może zainstalować, skonfigurować i używać aplikacji bez ręcznego uruchamiania komponentów developerskich.
+**Exit criteria:** users can install, configure, and run the application without manually starting development components.
 
-### Etap 8 — hardening i stabilizacja
+### Phase 8 — hardening and stabilization
 
-1. [ ] Fuzz parser, config parser, image protocol i wejście z PTY.
-2. [ ] Testy soak 8–24h z dużym outputem.
-3. [ ] Testy memory plateau i resource leak.
-4. [ ] Testy crash/restart compositora i utraty display.
-5. [ ] Testy terminal compatibility suite.
-6. [ ] Testy wielu fontów, DPI, rozdzielczości i compositorów.
-7. [ ] Audyt zależności, licencji i podatności.
-8. [ ] Release candidate i freeze nowych funkcji.
+1. [ ] Fuzz parser, configuration parser, image protocol, and PTY input.
+2. [ ] Run 8–24 hour soak tests with heavy output.
+3. [ ] Test memory plateau and resource leaks.
+4. [ ] Test compositor crash/restart and display disconnection.
+5. [ ] Run terminal compatibility suites.
+6. [ ] Test multiple fonts, DPI settings, resolutions, and compositors.
+7. [ ] Audit dependencies, licenses, and vulnerabilities.
+8. [ ] Prepare a release candidate and freeze new features.
 
-## 4. Optymalizacja — pełna lista kierunków
+## 4. Optimization backlog
 
-Optymalizacja ma być oparta o profilowanie. Najpierw baseline, potem hotspot, zmiana, ponowny benchmark. Nie optymalizować na podstawie intuicji.
+Optimization must be profile-driven: baseline first, identify a hotspot, change it, then benchmark again. Do not optimize based on intuition alone.
 
-### 4.1 Parser i strumień wejścia
+### 4.1 Parser and input stream
 
-- [ ] Przetwarzać bajty bez niepotrzebnego konwertowania całego strumienia do String.
-- [ ] Ograniczyć alokacje w hot path; używać małych buforów/stack storage tam, gdzie rozmiary są ograniczone.
-- [ ] Reuse buforów i wektorów parametrów CSI/OSC.
-- [ ] Unikać tworzenia String dla każdej sekwencji i komórki.
-- [ ] Zminimalizować dispatch i branching w najczęstszych ścieżkach tekstu.
-- [ ] Batchować zwykły tekst między kontrolami, jeśli parser pozwala zachować semantykę.
-- [ ] Ustawić twarde limity długości OSC/DCS/CSI i zachowanie po przekroczeniu.
-- [ ] Unikać quadratic behavior przy długich sekwencjach i niepoprawnym wejściu.
-- [ ] Benchmark: ASCII throughput, UTF-8, SGR-heavy, OSC-heavy, random bytes, split sequences.
-- [ ] Profilować parser osobno od renderera i PTY.
+- [ ] Process bytes without unnecessarily converting the entire stream to String.
+- [ ] Reduce hot-path allocations; use small buffers/stack storage where sizes are bounded.
+- [ ] Reuse CSI/OSC parameter buffers and vectors.
+- [ ] Avoid allocating a String for every sequence or cell.
+- [ ] Minimize dispatch and branching on common text paths.
+- [ ] Batch ordinary text between control sequences where parser semantics permit it.
+- [ ] Set hard limits for OSC/DCS/CSI lengths and define behavior on overflow.
+- [ ] Avoid quadratic behavior on long sequences and malformed input.
+- [ ] Benchmark ASCII throughput, UTF-8, SGR-heavy, OSC-heavy, random bytes, and split sequences.
+- [ ] Profile the parser separately from renderer and PTY.
 
 ### 4.2 Screen/grid
 
-- [ ] Zmierzyć layout pamięci Cell i padding; rozważyć compact representation tylko po pomiarze.
-- [ ] Rozdzielić hot fields (glyph, width, colors/attrs) od rzadkich metadanych (hyperlink).
-- [ ] Rozważyć palette/index color representation zamiast duplikowania pełnego RGB w każdej komórce.
-- [ ] Ograniczyć clone całych wierszy; preferować przenoszenie/rotację buforów.
-- [ ] Używać row-level dirty flags i generacji zmian.
-- [ ] Unikać pełnego normalize wszystkich wierszy po pojedynczej edycji; lokalizować dotknięte zakresy.
-- [ ] Utrzymywać invariant wide glyph lokalnie.
-- [ ] Preallocate grid/scrollback przy znanych wymiarach.
-- [ ] Fallible reserve dla dużych wymiarów i limit maksymalnej powierzchni.
-- [ ] Rozważyć row ring buffer dla scroll operations zamiast kopiowania całej siatki.
-- [ ] Benchmark: scroll 1 line, insert/delete, resize, random edits, large grids.
+- [ ] Measure Cell layout and padding; consider compact representation only after measurement.
+- [ ] Separate hot fields (glyph, width, colors/attributes) from rare metadata (hyperlink).
+- [ ] Consider palette/index-color storage instead of duplicating full RGB values in every cell.
+- [ ] Avoid cloning whole rows; prefer moves and buffer rotation.
+- [ ] Use row-level dirty flags and change generations.
+- [ ] Avoid normalizing every row after a one-cell edit; limit work to affected ranges.
+- [ ] Maintain wide-glyph invariants locally.
+- [ ] Preallocate grid/scrollback when dimensions are known.
+- [ ] Use fallible reserve for large dimensions and enforce a maximum surface area.
+- [ ] Evaluate a row ring buffer for scrolling instead of copying the whole grid.
+- [ ] Benchmark one-line scroll, insert/delete, resize, random edits, and large grids.
 
 ### 4.3 Scrollback
 
-- [ ] Mierzyć bytes per row i całkowitą pamięć, nie tylko liczbę wierszy.
-- [ ] Reuse slotów/ring buffer zamiast częstych alokacji.
-- [ ] Przechowywać logical lines/soft-wrap tak, by reflow nie kopiował niepotrzebnie całej historii.
-- [ ] Rozważyć internowanie powtarzalnych atrybutów/kolorów.
-- [ ] Kompresować tylko zimne bloki; gorący viewport powinien pozostać natychmiast dostępny.
-- [ ] Lazy decode/reflow dla odległej historii.
-- [ ] Ograniczyć liczbę i długość hyperlinków.
-- [ ] Polityka eviction i budżet pamięci konfigurowalne.
-- [ ] Benchmark: 100k/1M linii syntetycznych, scroll, resize/reflow, search.
+- [ ] Measure bytes per row and total memory, not just row count.
+- [ ] Reuse slots/ring-buffer storage instead of frequent allocation.
+- [ ] Store logical lines/soft-wrap metadata so reflow does not needlessly copy all history.
+- [ ] Consider interning repeated attributes/colors.
+- [ ] Compress only cold blocks; keep the active viewport immediately accessible.
+- [ ] Use lazy decode/reflow for distant history.
+- [ ] Limit hyperlink count and length.
+- [ ] Make eviction policy and memory budget configurable.
+- [ ] Benchmark 100k/1M synthetic lines, scrolling, resize/reflow, and search.
 
 ### 4.4 Renderer
 
-- [ ] Glyph atlas/cache z limitem bajtów, nie tylko liczbą wpisów.
-- [ ] Klucz cache uwzględnia font face, glyph ID, size, hinting i style.
-- [ ] Separate metrics cache od bitmap cache.
-- [ ] Pre-rasterize często używane glify ASCII.
-- [ ] Reuse frame buffer i scratch buffers.
-- [ ] Dirty rectangles/rows; redraw tylko zmienione regiony.
-- [ ] Batch glyph blits i ograniczyć per-cell function calls.
-- [ ] Unikać konwersji kolorów i alokacji w pętli renderowania.
-- [ ] SIMD tylko dla wykazanych hotspotów: blend, fill, pixel conversion.
-- [ ] Wykorzystać row-major memory access i cache locality.
-- [ ] Nie trzymać zbędnych kopii całego frame.
-- [ ] Culling dla obszarów poza viewportem.
-- [ ] Blink/cursor animować osobno, nie renderować całej sceny.
-- [ ] GPU backend rozważać po pomiarze CPU, kosztów transferu i synchronizacji.
-- [ ] Benchmark: cold/warm glyph cache, ASCII, Unicode, full repaint, 1-cell update, scroll.
+- [ ] Use a glyph atlas/cache with a byte budget, not only an entry-count limit.
+- [ ] Include font face, glyph ID, size, hinting, and style in cache keys.
+- [ ] Separate metrics cache from bitmap cache.
+- [ ] Pre-rasterize frequently used ASCII glyphs.
+- [ ] Reuse frame and scratch buffers.
+- [ ] Use dirty rectangles/rows; redraw only changed regions.
+- [ ] Batch glyph blits and reduce per-cell function calls.
+- [ ] Avoid color conversions and allocations inside the render loop.
+- [ ] Use SIMD only for measured hotspots such as blending, filling, or pixel conversion.
+- [ ] Preserve row-major access and cache locality.
+- [ ] Avoid unnecessary copies of the entire frame.
+- [ ] Cull areas outside the viewport.
+- [ ] Animate blink/cursor separately rather than repainting the entire scene.
+- [ ] Evaluate a GPU backend only after measuring CPU cost, transfer cost, and synchronization.
+- [ ] Benchmark cold/warm glyph cache, ASCII, Unicode, full repaint, one-cell update, and scroll.
 
-### 4.5 Wayland/present
+### 4.5 Wayland and presentation
 
-- [ ] Bufory SHM reużywać; nie alokować mmap przy każdym frame.
-- [ ] Nie zapisywać do bufora in-flight.
-- [ ] Używać frame callback jako pacing, nie pętli renderującej bez limitu.
-- [ ] Coalesce wiele zmian przed jednym frame.
-- [ ] Przesyłać damage rects, nie pełną powierzchnię, jeśli backend/compositor na tym korzysta.
-- [ ] Utrzymywać 2–3 bufory jako punkt startowy; liczbę dobrać benchmarkiem i opóźnieniem.
-- [ ] Unikać niepotrzebnego memcpy Frame -> SHM; rozważyć renderer zapisujący bezpośrednio do docelowego bufora.
-- [ ] Weryfikować format pixel i endianness.
-- [ ] Monitorować dropped frames, frame callback latency i time spent rendering.
-- [ ] Fractional scaling nie może powodować niekontrolowanego mnożenia pamięci.
+- [ ] Reuse SHM buffers; do not mmap a new buffer for every frame.
+- [ ] Never write to an in-flight buffer.
+- [ ] Use frame callbacks for pacing instead of an unbounded render loop.
+- [ ] Coalesce multiple changes into one frame.
+- [ ] Send damage rectangles rather than the full surface when the backend/compositor benefits.
+- [ ] Start with two or three buffers; choose the final count by benchmarking latency and throughput.
+- [ ] Avoid unnecessary Frame → SHM memcpy; evaluate rendering directly into the destination buffer.
+- [ ] Verify pixel format and endianness.
+- [ ] Monitor dropped frames, frame-callback latency, and render time.
+- [ ] Ensure fractional scaling does not cause uncontrolled memory multiplication.
 
-### 4.6 PTY i event loop
+### 4.6 PTY and event loop
 
-- [ ] Oddzielić read/write PTY od render thread, jeśli pomiary pokażą blokowanie.
-- [ ] Ograniczone kanały i backpressure.
-- [ ] Batch read/write, ale z limitem czasu/rozmiaru, by nie zagłodzić UI.
-- [ ] Nie budzić UI dla każdego bajtu; grupować porcje.
-- [ ] Priorytet interakcji użytkownika przed długimi operacjami decode.
-- [ ] Nie wykonywać font discovery, image decode, config IO na wątku UI.
-- [ ] Używać monotonic clock do pomiaru latency.
-- [ ] Unikać busy-wait i polling o zbyt krótkim interwale.
-- [ ] Mierzyć p50/p95/p99 input-to-render i PTY-to-screen.
+- [ ] Separate PTY reads/writes from the render thread if profiling shows blocking.
+- [ ] Use bounded channels and backpressure.
+- [ ] Batch reads/writes with time/size limits so the UI is not starved.
+- [ ] Do not wake the UI for every byte; group input into batches.
+- [ ] Prioritize user interaction over long decode operations.
+- [ ] Do not perform font discovery, image decoding, or configuration I/O on the UI thread.
+- [ ] Use a monotonic clock for latency measurements.
+- [ ] Avoid busy-waiting and excessively frequent polling.
+- [ ] Measure p50/p95/p99 input-to-render and PTY-to-screen latency.
 
-### 4.7 Multimedia i GPU
+### 4.7 Multimedia and GPU
 
-- [ ] Decode poza głównym wątkiem.
-- [ ] Bounded decode queue i frame dropping dla wideo.
-- [ ] Zero-copy tylko tam, gdzie API rzeczywiście gwarantuje kompatybilny format i ownership.
-- [ ] Cache obrazów z limitami pamięci, TTL/LRU i usuwaniem nieużywanych placements.
-- [ ] GPU upload batching i atlas tekstur.
-- [ ] Minimalizować synchronizacje CPU↔GPU.
-- [ ] Zmniejszać rozdzielczość preview, jeśli obraz jest wyświetlany mały.
-- [ ] Nie dekodować ponownie tego samego obrazu dla każdego placement.
-- [ ] Ustalić limity dla rozmiaru obrazu, liczby obrazów, payloadu i fps.
-- [ ] Testować GPU reset/device loss i fallback CPU.
+- [ ] Decode away from the main thread.
+- [ ] Use a bounded decode queue and drop video frames under overload.
+- [ ] Claim zero-copy only when the API guarantees compatible format and ownership.
+- [ ] Use image-cache limits, TTL/LRU, and cleanup of unused placements.
+- [ ] Batch GPU uploads and use texture atlases where beneficial.
+- [ ] Minimize CPU↔GPU synchronization.
+- [ ] Reduce preview resolution when an image is displayed small.
+- [ ] Do not decode the same image again for every placement.
+- [ ] Define limits for image dimensions, image count, payload size, and frame rate.
+- [ ] Test GPU reset/device loss and CPU fallback.
 
-### 4.8 Pamięć i allocator
+### 4.8 Memory and allocator
 
-- [ ] Mierzyć RSS, peak RSS, heap allocations, allocation count i bytes per terminal cell.
-- [ ] Zidentyfikować źródła krótkotrwałych alokacji.
-- [ ] Reuse Vec/String/buforów.
-- [ ] Rezerwować capacity z rozsądnym limitem.
-- [ ] Nie preallocate ogromnych buforów bez uzasadnienia.
-- [ ] Rozważyć allocator alternatywny dopiero po testach na docelowych systemach.
-- [ ] Ograniczyć cache globalne i dodać eviction.
-- [ ] Testować stabilny memory plateau przy długim scrollbacku i wideo.
-- [ ] Unikać Arc/Mutex w gorącej pętli bez potrzeby; preferować ownership i message passing.
-- [ ] Uważać na fragmentację i nadmierne capacity po chwilowych pikach.
+- [ ] Measure RSS, peak RSS, heap allocations, allocation count, and bytes per terminal cell.
+- [ ] Identify short-lived allocation sources.
+- [ ] Reuse Vec/String/buffers.
+- [ ] Reserve capacity with sensible limits.
+- [ ] Do not preallocate huge buffers without justification.
+- [ ] Consider an alternative allocator only after testing on target systems.
+- [ ] Bound global caches and add eviction.
+- [ ] Test stable memory plateau during long scrollback and video workloads.
+- [ ] Avoid Arc/Mutex in hot loops without a demonstrated need; prefer ownership and message passing.
+- [ ] Watch for fragmentation and excessive retained capacity after temporary spikes.
 
-### 4.9 Build i runtime
+### 4.9 Build and runtime
 
-- [ ] Release profile: testować `opt-level=3`, LTO thin/fat, codegen-units, panic strategy na docelowym buildzie.
-- [ ] Nie zakładać, że `panic=abort` zawsze jest najlepsze; rozważyć diagnostykę i granice FFI.
-- [ ] Strip symbols w release, ale zachować osobne debug symbols do profilowania.
-- [ ] Feature flags ograniczające opcjonalne backendy i protokoły.
-- [ ] Sprawdzać wielkość binarki i czas linkowania.
-- [ ] Nie włączać target-cpu=native dla uniwersalnych binarek bez świadomego wariantu builda.
-- [ ] Zmierzyć cold start i czas do pierwszego frame.
-- [ ] Cache font discovery i konfiguracji.
-- [ ] Testować na sprzęcie słabszym i z ograniczoną pamięcią.
+- [ ] Test release settings: opt-level=3, thin/fat LTO, codegen-units, and panic strategy on target builds.
+- [ ] Do not assume `panic=abort` is always best; consider diagnostics and FFI boundaries.
+- [ ] Strip symbols in release while retaining separate debug symbols for profiling.
+- [ ] Use feature flags to control optional backends and protocols.
+- [ ] Track binary size and link time.
+- [ ] Do not enable `target-cpu=native` for universal binaries without an explicit build variant.
+- [ ] Measure cold start and time to first frame.
+- [ ] Cache font discovery and configuration.
+- [ ] Test on weaker hardware and under memory pressure.
 
-## 5. Rzeczy dodatkowe poza główną roadmapą
+## 5. Additional ideas outside the critical path
 
-To są ważne kierunki, ale nie powinny blokować pierwszego działającego terminala:
+These are useful directions, but they should not block the first working terminal:
 
-- [ ] Accessibility: screen readers, focus semantics, selection APIs.
-- [ ] IME i input methods, dead keys, compose sequences.
-- [ ] Touch input i gesty (jeśli docelowe środowiska tego wymagają).
-- [ ] Multi-window, tabs, splits, session restore.
-- [ ] Search w scrollbacku i regex.
-- [ ] URL/link detection i bezpieczne otwieranie.
-- [ ] Shell integration: prompt markers, current directory, command status.
-- [ ] Hyperlinks OSC 8: hover, click, security policy.
+- [ ] Accessibility: screen readers, focus semantics, and selection APIs.
+- [ ] IME/input methods, dead keys, and compose sequences.
+- [ ] Touch input and gestures if target environments require them.
+- [ ] Multiple windows, tabs, splits, and session restore.
+- [ ] Scrollback search and regular expressions.
+- [ ] URL/link detection and safe opening.
+- [ ] Shell integration: prompt markers, current directory, and command status.
+- [ ] OSC 8 hyperlinks: hover, click, and security policy.
 - [ ] OSC 52 clipboard: allowlist/confirmation.
-- [ ] Sixel i inne protokoły grafiki (tylko po analizie popytu).
-- [ ] Terminfo/terminfo entry i identyfikacja terminala.
-- [ ] Compatibility mode dla popularnych emulatorów.
-- [ ] Remote sessions/SSH integration (opcjonalnie, nie w core).
-- [ ] Session logging/recording i replay.
-- [ ] Export scrollback do pliku.
-- [ ] Telemetry lokalna/debug overlay: FPS, latency, memory, dropped frames.
-- [ ] Crash reporting opt-in i redaction danych terminala.
-- [ ] Security model dla escape sequences, clipboard, hyperlinks, images i child process.
-- [ ] Sandboxing lub ograniczenia zasobów dla dekodera obrazów.
-- [ ] Packaging Flatpak/AppImage/dystrybucyjne paczki — zależnie od docelowego kanału.
-- [ ] Benchmark suite porównujący z foot, kitty, alacritty, wezterm i upstream underterm na tym samym sprzęcie.
-- [ ] Dokumentowane różnice i świadome nieobsługiwane sekwencje.
+- [ ] Sixel and other graphics protocols, after demand analysis.
+- [ ] Terminfo entry and terminal identification.
+- [ ] Compatibility modes for popular emulators.
+- [ ] Optional remote sessions/SSH integration, outside core.
+- [ ] Session logging/recording and replay.
+- [ ] Scrollback export.
+- [ ] Local telemetry/debug overlay: FPS, latency, memory, and dropped frames.
+- [ ] Opt-in crash reporting with terminal-data redaction.
+- [ ] Security model for escape sequences, clipboard, hyperlinks, images, and child processes.
+- [ ] Sandboxing or resource limits for image decoders.
+- [ ] Flatpak/AppImage/distribution packages depending on release channel.
+- [ ] A benchmark suite comparing foot, kitty, alacritty, wezterm, and upstream underterm on identical hardware.
+- [ ] Documented differences and intentionally unsupported sequences.
 
-## 6. Zasady ukończenia funkcji
+## 6. Definition of done
 
-Każde zadanie powinno mieć:
-1. Opis problemu i oczekiwanego zachowania.
-2. Test reprodukujący błąd lub test nowej funkcji.
-3. Implementację z jasno określonymi invariantami.
-4. Testy pozytywne, negatywne, graniczne i regresyjne.
-5. Benchmark, jeżeli zadanie dotyka hot path, pamięci, IO lub renderowania.
-6. Aktualizację dokumentacji statusu.
-7. CI PASS na aktualnym HEAD.
-8. Brak niezamierzonych zmian poza zakresem.
+Every task should include:
 
-**Definition of Done:** funkcja działa, ma testy, nie narusza Rust-only, nie powoduje regresji benchmarków bez świadomej zgody, dokumentacja nie zawyża jej statusu.
+1. A problem statement and expected behavior.
+2. A regression test reproducing the bug or a test for the new feature.
+3. An implementation with explicit invariants.
+4. Positive, negative, boundary, and regression tests.
+5. A benchmark when the task affects a hot path, memory, I/O, or rendering.
+6. An update to implementation-status documentation.
+7. CI passing on the current HEAD.
+8. No unintended changes outside the task's scope.
 
+**Definition of Done:** the feature works, has tests, preserves the Rust-only policy, does not cause unexplained benchmark regressions, and is documented without overstating its implementation status.
 
-## 10. Ustalenia z pogłębionego researchu (2026-12-31)
+## 7. Findings from the extended research pass (2026-12-31)
 
-Szczegółowy katalog źródeł: [RESEARCH_INDEX.md](RESEARCH_INDEX.md).
+See [RESEARCH_INDEX.md](RESEARCH_INDEX.md) for the source catalog.
 
-### Wayland — korekty projektu
-- [ ] Rozdzielić configure/ack/commit od buffer release i frame callback. To trzy osobne mechanizmy.
-- [ ] Testować kolejność wielu configure eventów i ack serial.
-- [ ] Dodać typ skali ułamkowej w 120ths; nie rozciągać integer scale ad hoc.
-- [ ] Fractional scale obsłużyć wraz z wp_viewporter; surface-local size i buffer pixel size muszą pozostać spójne.
-- [ ] Użyć wp_presentation do pomiaru rzeczywistego czasu prezentacji, jeśli compositor udostępnia protokół.
-- [ ] Zachować SHM jako MVP. DMA-BUF dopiero po negocjacji formatów/modifierów, feedback i synchronizacji.
-- [ ] IME/text-input traktować jako osobny etap; text-input-v3 jest oznaczony jako experimental w sprawdzonej dokumentacji.
-- [ ] Testować Sway/wlroots, KWin i Mutter; dokumentować różnice wersji protokołów.
+### Wayland — architecture corrections
 
-### Terminal i Unicode
-- [ ] Nie traktować width pojedynczego char jako kompletnego modelu. Testować string/grapheme sequences, emoji ZWJ, variation selectors, combining marks i ambiguous width.
-- [ ] Przypiąć wersję Unicode tables i aktualizować jawnie; nie pobierać UCD latest podczas builda.
-- [ ] Dodać oficjalne GraphemeBreakTest, emoji-test i EAW cases.
-- [ ] Podjąć decyzję, czy wspieramy bidi (UAX #9); nie wprowadzać częściowej obsługi przypadkowo.
-- [ ] Rozdzielić terminal autowrap od Unicode line breaking UAX #14.
-- [ ] Pamiętać, że vte dostarcza parser i callbacki, nie semantykę terminala, odpowiedzi ani limity.
-- [ ] Dodać esctest jako automat, vttest jako manual/visual validation.
+- [ ] Keep configure/ack/commit separate from buffer release and frame callback. These are three distinct mechanisms.
+- [ ] Test ordering of multiple configure events and acknowledgement serials.
+- [ ] Represent fractional scale in units of 1/120; do not approximate it with integer scale.
+- [ ] Implement fractional scaling together with wp_viewporter; surface-local size and buffer pixel size must remain consistent.
+- [ ] Use wp_presentation to measure actual presentation time when the compositor exposes it.
+- [ ] Keep SHM as the MVP. Adopt DMA-BUF only after format/modifier negotiation, feedback, and synchronization are implemented.
+- [ ] Treat IME/text-input as a separate phase; the checked text-input-v3 documentation labels it experimental.
+- [ ] Test Sway/wlroots, KWin, and Mutter; document protocol-version differences.
 
-### Session i event loop
-- [ ] Child process musi być jawnie reaped; nie polegać na samym drop handle.
-- [ ] Testować drop session, self-exit, child ignorujący TERM, burst output, broken pipe, partial write, EINTR i display disconnect.
-- [ ] Podjąć ADR: mio + Wayland socket readiness kontra calloop kontra async runtime. Nie dodawać Tokio bez uzasadnienia.
-- [ ] Wprowadzić fair scheduling: limit czasu/bajtów na batch PTY, by nie zagłodzić UI.
-- [ ] Bounded queues i backpressure są wymagane przed obrazami/wideo.
+### Terminal and Unicode
 
-### Renderer i wydajność
-- [ ] Porównać fontdue z cosmic-text na ASCII, CJK, emoji, fallback i cold start.
-- [ ] Utrzymywać długowieczny shaping context i scratch buffers.
-- [ ] Priorytety: input latency, smooth scrolling, CPU, glyph cache, parse-on-arrival i redraw-on-change.
-- [ ] Mierzyć p50/p95/p99 key-to-PTY, PTY-to-model, model-to-frame i frame-to-present.
-- [ ] Licznik FPS nie zastępuje pomiaru czasu prezentacji.
+- [ ] Do not treat the width of one Rust `char` as a complete text model. Test strings/graphemes, emoji ZWJ, variation selectors, combining marks, and ambiguous width.
+- [ ] Pin the Unicode table version and update it explicitly; never fetch the latest UCD during a build.
+- [ ] Add official GraphemeBreakTest, emoji-test, and East Asian Width cases.
+- [ ] Decide whether bidi (UAX #9) is supported; do not introduce accidental partial support.
+- [ ] Separate terminal autowrap from Unicode line breaking (UAX #14).
+- [ ] Remember that vte provides parsing and callbacks, not terminal semantics, responses, or resource limits.
+- [ ] Use esctest for automation and vttest for manual/visual validation.
 
-### Bezpieczeństwo
-- [ ] Limity OSC/DCS/APC, liczby obrazów, dekodowanych wymiarów i łącznego cache.
-- [ ] Wykrywać overflow przed alokacją/stride/pixel count; decode poza UI thread.
-- [ ] Clipboard OSC 52 domyślnie ograniczyć lub wymagać zgody.
-- [ ] OSC 8: walidować schematy i nie otwierać linków bez interakcji.
-- [ ] Traktować escape sequences i multimedia od child process jako niezaufane wejście.
+### Session and event loop
+
+- [ ] Explicitly reap child processes; do not assume dropping a handle is sufficient.
+- [ ] Test session drop, self-exit, child ignoring TERM, output bursts, broken pipes, partial writes, EINTR, and display disconnect.
+- [ ] Make an ADR decision: mio + Wayland socket readiness versus calloop versus an async runtime. Do not add Tokio without a measured or architectural reason.
+- [ ] Use fair scheduling: cap time/bytes per PTY batch so the UI cannot be starved.
+- [ ] Bounded queues and backpressure are required before image/video workloads.
+
+### Renderer and performance
+
+- [ ] Compare fontdue and cosmic-text for ASCII, CJK, emoji, fallback, and cold start.
+- [ ] Keep long-lived shaping contexts and scratch buffers.
+- [ ] Prioritize input latency, smooth scrolling, CPU use, glyph cache, parse-on-arrival, and redraw-on-change.
+- [ ] Measure p50/p95/p99 for key-to-PTY, PTY-to-model, model-to-frame, and frame-to-present.
+- [ ] FPS alone is not a substitute for presentation-time measurement.
+
+### Security
+
+- [ ] Set limits for OSC/DCS/APC, image count, decoded dimensions, and total cache size.
+- [ ] Detect integer overflow before allocation, stride, and pixel-count calculations; decode away from the UI thread.
+- [ ] Restrict OSC 52 clipboard access by default or require consent.
+- [ ] Validate OSC 8 schemes and never open links without user interaction.
+- [ ] Treat escape sequences and multimedia sent by child processes as untrusted input.
