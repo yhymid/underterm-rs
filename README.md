@@ -24,6 +24,13 @@ cargo test --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked
 ```
 
+## Project documentation
+
+- [Full roadmap and implementation status](docs/ROADMAP.md) — completed work, remaining work, phased milestones, optimization backlog and out-of-roadmap ideas.
+- [Testing and performance handbook](docs/TESTING_AND_PERFORMANCE.md) — test matrix, fuzzing, benchmarks, profiling, memory and latency measurements.
+- [Technical references](docs/REFERENCES.md) — upstream project, Rust, VT/xterm, Unicode, Wayland, Kitty Graphics Protocol and profiling sources.
+- [Rust rewrite notes](RUST_REWRITE.md) — architecture rules and current implementation summary.
+
 ## Current limitations
 
 This is not yet a complete terminal emulator. In particular, the project still needs a native Wayland client/window, an event loop, keyboard and pointer dispatch, robust asynchronous PTY integration, font discovery/shaping, Kitty Graphics Protocol support, configuration handling, and broader terminal compatibility.
