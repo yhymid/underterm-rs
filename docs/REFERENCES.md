@@ -95,3 +95,43 @@ Wersje zewnętrznych crate'ów zmieniają się. Przed dodaniem zależności:
 - Upstream underterm: porównanie feature set i zachowania, ale nie kopiowanie C do branch Rust.
 
 **Uwaga o historii researchu:** dostępny zapis wcześniejszej pracy potwierdza wykorzystanie upstream repo jako behavioral reference i planowanie Wayland/VT/renderera. Nie zachował kompletnej historii wszystkich otwartych stron z tamtych sesji. Dlatego linki powyżej są uczciwie opisane jako referencje projektu i strony sprawdzone przy przygotowaniu tej dokumentacji, a nie jako rzekoma kompletna lista historycznych wejść z każdego poprzedniego commita.
+
+
+## 9. Dodatkowe źródła z drugiego research pass
+Pełny opis 123 źródeł i wnioski: [RESEARCH_INDEX.md](RESEARCH_INDEX.md).
+
+- [Alacritty](https://github.com/alacritty/alacritty)
+- [Kitty performance](https://github.com/kovidgoyal/kitty/blob/master/docs/performance.rst)
+- [Foot](https://codeberg.org/dnkl/foot)
+- [WezTerm](https://github.com/wez/wezterm)
+- [Ghostty](https://github.com/ghostty-org/ghostty)
+- [Contour internals](https://contour-terminal.org/internals/)
+- [Contour VT conformance](https://github.com/contour-terminal/contour/blob/master/docs/internals/vt-conformance.md)
+- [esctest](https://github.com/contour-terminal/esctest)
+- [Wayland protocol model](https://wayland.freedesktop.org/docs/book/Protocol.html)
+- [xdg-shell](https://wayland.app/protocols/xdg-shell)
+- [fractional-scale-v1](https://wayland.app/protocols/fractional-scale-v1)
+- [viewporter](https://wayland.app/protocols/viewporter)
+- [presentation-time](https://wayland.app/protocols/presentation-time)
+- [linux-dmabuf-v1](https://wayland.app/protocols/linux-dmabuf-v1)
+- [text-input-v3](https://wayland.app/protocols/xx-text-input-v3)
+- [x11rb](https://docs.rs/x11rb/latest/x11rb/)
+- [unicode-width](https://docs.rs/unicode-width/latest/unicode_width/)
+- [unicode-segmentation](https://docs.rs/unicode-segmentation/latest/unicode_segmentation/)
+- [cosmic-text](https://docs.rs/cosmic-text/latest/cosmic_text/)
+- [swash](https://docs.rs/swash/latest/swash/shape/)
+- [calloop](https://docs.rs/calloop/latest/calloop/)
+- [mio](https://docs.rs/mio/latest/mio/)
+- [Tokio process lifecycle](https://docs.rs/tokio/latest/tokio/process/)
+- [Rust Performance Book profiling](https://nnethercote.github.io/perf-book/profiling.html)
+- [samply](https://github.com/mstange/samply)
+- [cargo-nextest](https://nexte.st/)
+- [proptest](https://docs.rs/proptest/latest/proptest/)
+- [insta](https://insta.rs/)
+- [cargo-deny](https://embarkstudios.github.io/cargo-deny/)
+- [UAX #14](https://www.unicode.org/reports/tr14/)
+- [UTS #51](https://www.unicode.org/reports/tr51/)
+- [UAX #44](https://www.unicode.org/reports/tr44/)
+- [UAX #9](https://www.unicode.org/reports/tr9/)
+- [UAX #15](https://www.unicode.org/reports/tr15/)
+- [Unicode UCD](https://www.unicode.org/ucd/)
