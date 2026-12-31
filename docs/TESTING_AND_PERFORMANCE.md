@@ -1,8 +1,8 @@
-# underterm-rs — testowanie, benchmarki i profilowanie
+# underterm-rs — Testing, Benchmarking, and Profiling
 
-> Dokument roboczy dla gałęzi `rust-rewrite`. Komendy uruchamiaj z katalogu głównego workspace.
+> Working handbook for the `rust-rewrite` branch. Run commands from the workspace root. This document describes the intended validation strategy; a listed test or benchmark is not considered implemented until it exists and is run in CI or a documented test environment.
 
-## 1. Szybka walidacja przed commitem
+## 1. Quick validation before a commit
 
 ```bash
 cargo fmt --all -- --check
@@ -10,276 +10,304 @@ cargo test --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked
 ```
 
-Jeżeli zmieniasz zależności:
+When changing dependencies:
+
 ```bash
 cargo check --workspace --all-targets
 cargo test --workspace --all-targets
 git diff -- Cargo.toml Cargo.lock
 ```
-Po świadomym wygenerowaniu lockfile powtórz wszystkie komendy z `--locked`. Nie commituj zmiany zależności, jeśli CI nie może odtworzyć builda z Cargo.lock.
 
-Dodatkowe kontrole:
+After intentionally regenerating the lockfile, repeat all checks with `--locked`. Do not commit a dependency change if CI cannot reproduce the build from Cargo.lock.
+
+Additional checks:
+
 ```bash
 cargo doc --workspace --no-deps
 cargo tree -e features
 cargo audit
 ```
-`cargo audit` wymaga narzędzia zainstalowanego osobno; nie instalować automatycznie zależności w skryptach projektu.
 
-## 2. Testy według warstw
+`cargo audit` requires a separately installed tool. Project scripts must not silently install development dependencies.
 
-### Core / screen
-- Wymiary 1x1, typowe, bardzo duże i wartości powodujące overflow.
-- Allocation failure i brak panic przy niepoprawnych wymiarach.
-- Cursor: granice, wrap, delayed wrap, save/restore, scroll region.
-- Wide glyph: nadpisanie lewej/prawej komórki, erase, insert/delete, scroll, resize.
-- Kolory i atrybuty: reset, inverse, faint, hidden, underline, strikethrough.
-- Unicode: ASCII, CJK, combining marks, emoji, variation selectors, ZWJ.
-- Resize: zachowanie kursora, top-left intersection, scrollback i reflow.
-- Property tests: losowe operacje na gridzie i invarianty po każdej operacji.
+## 2. Test strategy by subsystem
+
+### Core / screen model
+
+- Test dimensions 1×1, typical sizes, very large sizes, and values that would overflow.
+- Test allocation failure and ensure invalid dimensions do not cause panics.
+- Test cursor boundaries, wrapping, delayed wrap, save/restore, and scroll regions.
+- Test wide glyphs when overwriting either half, erasing, inserting/deleting, scrolling, and resizing.
+- Test colors and attributes: reset, inverse, faint, hidden, underline, and strikethrough.
+- Test Unicode: ASCII, CJK, combining marks, emoji, variation selectors, and ZWJ sequences.
+- Test resize behavior for cursor position, top-left intersection, scrollback, and reflow.
+- Add property tests that generate random grid operations and verify invariants after every operation.
 
 ### Parser
-- Każda sekwencja podana w całości.
-- Ta sama sekwencja podzielona na każdy możliwy punkt graniczny.
-- Losowe chunkowanie wejścia.
-- Sekwencje puste, niekompletne, błędne i zbyt długie.
-- ESC/CSI/OSC/DCS, parametry brakujące, zerowe, ujemne (jeśli parser je reprezentuje), overflow.
-- Nieznane sekwencje nie mogą zawieszać parsera ani rozdymać pamięci.
-- Testy regresyjne dla każdego naprawionego błędu.
-- Fuzzing: arbitralny strumień bajtów, maksymalny rozmiar wejścia, brak panic i ograniczony czas.
 
-### Terminal / input
-- Primary/alternate screen transitions.
-- Każdy DEC mode włączenie/wyłączenie i reset.
-- ED3 oraz RIS.
-- Key encoding: zwykłe, modyfikatory, application cursor, function keys.
-- Mouse: press/release/motion/wheel, SGR i legacy, tracking filters.
-- Paste: bracketed i duże payloady.
-- Focus in/out.
-- TUI integration: vim, tmux, htop, less, shell prompt, editor.
-- Zrzuty wejścia/wyjścia jako fixtures; porównywać bajty, nie tekst po normalizacji.
+- Feed each sequence as one complete input buffer.
+- Feed the same sequence split at every possible byte boundary.
+- Test randomized chunking of input.
+- Test empty, incomplete, malformed, and excessively long sequences.
+- Cover ESC/CSI/OSC/DCS, missing and zero parameters, negative values where representable, and integer overflow.
+- Unknown sequences must not hang the parser or cause unbounded memory growth.
+- Add a regression test for every fixed parser bug.
+- Fuzz arbitrary byte streams with explicit input-size/time budgets; require no panic and bounded resource use.
+
+### Terminal state and input encoding
+
+- Test primary/alternate screen transitions.
+- Test enabling, disabling, and resetting every implemented DEC mode.
+- Test ED3 and RIS separately.
+- Test key encoding for ordinary keys, modifiers, application cursor mode, and function keys.
+- Test mouse press/release/motion/wheel, SGR and legacy encodings, and tracking filters.
+- Test bracketed paste, including large payloads.
+- Test focus-in/focus-out reporting.
+- Run TUI integration scenarios with vim, tmux, htop, less, shells, and editors.
+- Store input/output byte streams as fixtures. Compare bytes, not text after normalization.
 
 ### Scrollback
-- Limit 0, 1, mały i duży.
-- Wyrzucanie najstarszych wierszy.
-- Soft-wrap i logical line reflow.
-- Scrollback clear nie może przypadkiem czyścić widocznego ekranu.
-- Długotrwały test append/eviction bez wzrostu pamięci ponad limit.
-- Testy viewport anchors przy reflow.
+
+- Test limits of zero, one, small values, and large values.
+- Test eviction of the oldest rows.
+- Test soft-wrap metadata and logical-line reflow.
+- Clearing scrollback must not accidentally clear the visible screen.
+- Run long append/eviction tests and verify memory remains within the configured budget.
+- Test viewport anchors when reflow changes row positions.
 
 ### Session / PTY
-- Start i exit procesu z kodem 0 i niezerowym.
-- Child zamyka się sam, otrzymuje sygnał, ignoruje sygnał.
-- Duży burst output, partial writes, broken pipe.
-- Resize i SIGWINCH.
-- Shutdown i reap bez zombie.
-- Backpressure: konsument wolniejszy niż producent.
-- Błędy podczas częściowego tworzenia sesji muszą zwolnić już utworzone zasoby.
-- Testy nie mogą zależeć od konkretnego shella, jeśli można użyć małego helper process.
+
+- Test process start and exit with status zero and nonzero.
+- Test a child that exits on its own, receives a signal, or ignores a signal.
+- Test large output bursts, partial writes, and broken pipes.
+- Test resize and SIGWINCH propagation.
+- Test shutdown and child reaping; verify no zombie remains.
+- Test backpressure when the consumer is slower than the producer.
+- Errors during partial session creation must release resources already acquired.
+- Prefer a small helper process over depending on a particular user shell.
 
 ### Renderer
-- Golden images dla fontów, kolorów i stylów.
-- Testy rozmiaru frame, stride, clipping i bounds.
-- Cold cache vs warm cache.
-- Full repaint vs single-cell/dirty-row update.
-- Pixel diff z tolerancją wyłącznie tam, gdzie rasteryzacja zależy od platformy.
-- Testy cache eviction i maksymalnej pamięci cache.
-- Testy Unicode/fallback osobno od testów core.
+
+- Add golden images for fonts, colors, and text styles.
+- Test frame dimensions, stride, clipping, and bounds.
+- Compare cold-cache and warm-cache behavior.
+- Compare full repaint with single-cell and dirty-row updates.
+- Use pixel-diff tolerances only where rasterization is platform-dependent.
+- Test cache eviction and maximum cache memory.
+- Keep Unicode/fallback tests separate from core screen-model tests.
 
 ### Wayland
-- Testy state machine niezależne od compositora.
-- Configure: zero dimensions, resize, repeated configure, serial ordering.
-- Buffer lifecycle: acquire, submit, release, cancel, no reuse in-flight.
-- SHM: stride overflow, pool size, format, alpha premultiplication, region bounds.
-- Damage: clipping, merge, overflow budget, full-surface fallback.
-- Integration: uruchomienie na kilku compositorach i sprawdzenie realnego okna, wejścia, resize, minimize/restore, close.
-- Testy protokołu nie mogą być zastąpione testami samego modelu stanu.
 
-## 3. Testy różnicowe i zgodność
+- Test state machines independently of a compositor.
+- Test configure events: zero dimensions, resize, repeated configure, and serial ordering.
+- Test buffer lifecycle: acquire, submit, release, cancel, and no reuse while in flight.
+- Test SHM stride overflow, pool size, pixel format, alpha premultiplication, and region bounds.
+- Integration-test a real window on multiple compositors, including input, resize, minimize/restore, and close.
+- Protocol integration tests must not be replaced by tests of the state model alone.
 
-- Utrzymywać katalog fixtures z wejściem bajtowym, oczekiwanym screen state i odpowiedziami terminala.
-- Porównywać z referencją: upstream underterm (jako zewnętrzne źródło zachowania), xterm i popularne emulatory.
-- Dla każdej rozbieżności zdecydować: bug rewrite, różnica upstream, świadoma decyzja lub nieobsługiwana funkcja.
-- Nie uruchamiać C jako zależności runtime; differential test może korzystać z osobno zbudowanego programu referencyjnego w środowisku testowym, ale release Rust nie może go potrzebować.
-- Używać zrzutów screen state, a nie wyłącznie screenshotów, bo pixel output może się różnić przez fonty i rasteryzację.
-- Dodawać fixtures dla popularnych programów TUI i realnych sekwencji.
+## 3. Differential testing and compatibility
 
-## 4. Fuzzing i odporność
+- Maintain fixtures containing input bytes, expected screen state, and terminal responses.
+- Compare behavior with external references such as upstream underterm, xterm, and popular terminal emulators.
+- Classify each discrepancy as a rewrite bug, upstream difference, deliberate design decision, or unsupported feature.
+- Do not make the application depend on a C runtime. Differential tests may use a separately built reference program in a test environment, but the Rust release must not require it.
+- Prefer screen-state dumps over screenshots alone: pixel output can differ because of fonts and rasterization.
+- Add fixtures captured from common TUI applications and real terminal sessions.
 
-- Fuzz parser bytes.
-- Fuzz screen operations (random sequences of resize/erase/insert/scroll/write).
-- Fuzz OSC/CSI parameter parsing and image protocol payloads.
-- Invariants: brak panic, brak overflow, brak nieograniczonego wzrostu, brak naruszenia wide-cell invariants.
-- Ustalić maksymalny czas i maksymalny rozmiar pojedynczego wejścia.
-- Po znalezieniu błędu: zredukować corpus do minimalnego przypadku i dodać zwykły regression test.
-- Rozważyć cargo-fuzz/libFuzzer oraz sanitizery tam, gdzie są dostępne.
+## 4. Fuzzing and robustness
 
-## 5. Benchmark baseline — co mierzyć
+- Fuzz parser byte streams.
+- Fuzz screen operations using random sequences of resize, erase, insert, scroll, and write.
+- Fuzz OSC/CSI parameter parsing and future image-protocol payloads.
+- Assert invariants: no panic, no integer overflow, no unbounded growth, and no broken wide-cell invariants.
+- Set maximum execution time and maximum input size for every fuzz target.
+- When a bug is found, minimize the corpus case and add a normal regression test.
+- Consider cargo-fuzz/libFuzzer and sanitizers where supported.
 
-Nie wpisywać arbitralnych targetów FPS/MB/s przed pomiarem. Najpierw zebrać baseline na określonym sprzęcie, OS, compositorze, fontach, rozmiarze okna i wersji kompilatora.
+## 5. Benchmark baseline — what to measure
+
+Do not invent FPS or MB/s targets before measuring. First collect a baseline on specified hardware, OS, compositor, fonts, window dimensions, and compiler version.
 
 ### Startup
-- Czas procesu do pierwszego widocznego frame.
-- Cold start i warm start.
-- Czas font discovery i ładowania konfiguracji.
-- Peak RSS podczas startu.
+
+- Process start to first visible frame.
+- Cold start and warm start.
+- Font discovery and configuration-load time.
+- Peak RSS during startup.
 
 ### Input latency
-- Klawisz → bajty do PTY.
+
+Measure each stage separately:
+
+- Key event → bytes written to PTY.
 - PTY output → parser update.
 - Parser update → frame ready.
-- Frame ready → compositor presentation (jeśli można wiarygodnie zmierzyć).
-- Raportować p50/p95/p99, nie tylko średnią.
+- Frame ready → compositor presentation, where it can be measured reliably.
+
+Report p50/p95/p99, not just averages.
 
 ### Throughput
-- ASCII plain text.
-- UTF-8 i CJK.
+
+- Plain ASCII text.
+- UTF-8 and CJK.
 - SGR-heavy output.
-- OSC/CSI-heavy.
-- Duży output z `cat`/generatora.
+- OSC/CSI-heavy output.
+- Large output from `cat` or a deterministic generator.
 - Scroll-heavy output.
-- Benchmark w tym samym rozmiarze terminala i z tym samym fontem.
+- Keep terminal dimensions and font identical across comparisons.
 
 ### Rendering
+
 - Full repaint.
 - Single-cell update.
-- Dirty row.
-- Scroll one line.
+- Dirty-row update.
+- One-line scroll.
 - Resize.
 - Cold/warm glyph cache.
-- Pixel conversion CPU→SHM.
+- CPU frame-to-SHM pixel conversion.
 
 ### Memory
+
 - Idle RSS.
-- RSS po starcie shell.
-- RSS po 100k/1M wierszy scrollback.
-- Peak podczas dużego obrazu/wideo.
-- Heap allocation count i bytes.
-- Cache bytes i eviction count.
-- Memory plateau po długim soak teście.
+- RSS after starting a shell.
+- RSS after 100k/1M scrollback rows.
+- Peak memory during large image/video workloads.
+- Heap allocation count and allocated bytes.
+- Cache bytes and eviction count.
+- Memory plateau after a long soak test.
 
 ### Responsiveness under load
-- Wpisywanie podczas intensywnego outputu.
-- Wpisywanie podczas decode obrazów/wideo.
-- Scrollback podczas intensywnego outputu.
-- Resize podczas aktywnego PTY.
-- Długi test z wieloma redraw requests.
 
-## 6. Narzędzia profilujące
+- Typing during heavy terminal output.
+- Typing during image/video decoding.
+- Scrolling while output is arriving.
+- Resizing while the PTY is active.
+- Long-running workloads with many redraw requests.
+
+## 6. Profiling tools
 
 ### Criterion
-- Dodać benchmarki w `benches/` dla parsera, core, scrollback i renderer.
-- Używać Criterion do statystycznych pomiarów wall-clock i regresji.
-- Profilować sam benchmark przez `--profile-time` lub uruchomić binarkę benchmarku bez analizy statystycznej.
-- Wyniki zachowywać jako artefakty; nie porównywać różnych maszyn bez normalizacji.
 
-### Linux perf i flamegraph
+- Add benchmarks under `benches/` for parser, core, scrollback, and renderer.
+- Use Criterion for statistical wall-clock measurements and regression tracking.
+- Profile the benchmark with `--profile-time` or run its executable without statistical analysis.
+- Preserve results as artifacts. Do not compare unrelated machines without normalization.
+
+### Linux perf and flamegraphs
+
 ```bash
 cargo install flamegraph
 cargo flamegraph --release --bench parser
 ```
-- Użyć `perf` do CPU cycles, instructions, cache misses, branch misses i context switches.
-- Sprawdzić czy hotspot to parser, memory copy, rasteryzacja, font shaping czy synchronizacja.
-- Flamegraph pokazuje gdzie zużywany jest CPU; nie mówi sam z siebie, czy zmiana poprawi latency.
 
-### Pamięć
-- `heaptrack ./target/release/underterm` — śledzenie alokacji, call stacks, tymczasowych alokacji i potencjalnych wycieków.
-- `dhat` — heap profiling i ad hoc allocation profiling; tylko build diagnostyczny, bo allocator instrumentujący spowalnia program.
-- `/usr/bin/time -v` — peak RSS i podstawowe dane procesu.
-- `/proc/<pid>/status`, `smaps_rollup` — obserwacja RSS/PSS i mapowań.
-- Nie wybierać globalnego allocatora na podstawie pojedynczego benchmarku; porównać obciążenie terminala, cache i PTY.
+- Use `perf` for CPU cycles, instructions, cache misses, branch misses, and context switches.
+- Determine whether a hotspot is parsing, memory copying, rasterization, font shaping, or synchronization.
+- A flamegraph shows where CPU time is spent; it does not by itself prove that a change improves latency.
 
-### System i grafika
-- `perf stat` do liczników sprzętowych.
-- `strace -c` do kosztów syscall (tylko diagnostycznie — narzut zmienia wyniki).
-- `WAYLAND_DEBUG=1` do diagnozy protokołu, nie do benchmarków wydajności.
-- GPU profiler odpowiedni dla użytego backendu dopiero po wprowadzeniu GPU.
+### Memory
 
-## 7. Jak wykonywać eksperyment wydajnościowy
+- `heaptrack ./target/release/underterm` — inspect allocation call stacks, temporary allocations, and potential leaks.
+- `dhat` — heap and ad-hoc allocation profiling; use a diagnostic build because allocator instrumentation slows execution.
+- `/usr/bin/time -v` — peak RSS and basic process metrics.
+- `/proc/<pid>/status` and `smaps_rollup` — inspect RSS/PSS and memory mappings.
+- Do not choose a global allocator from one benchmark. Compare representative terminal, cache, and PTY workloads.
 
-1. Zapisz commit, wersję Rust, kernel, CPU, RAM, compositor, font i rozdzielczość.
-2. Użyj release build z debug symbols, jeśli profiler ich potrzebuje.
-3. Uruchom benchmark kilka razy i zanotuj medianę/percentyle.
-4. Zrób profil CPU i/lub heap.
-5. Wybierz jeden hotspot i jedną hipotezę.
-6. Zmień tylko ten obszar.
-7. Uruchom wszystkie testy poprawności.
-8. Powtórz benchmark na identycznych warunkach.
-9. Sprawdź memory, latency i throughput — optymalizacja jednego nie może ukrywać regresji drugiego.
-10. Zapisz wynik i decyzję; jeśli różnica jest w granicach szumu, nie komplikuj kodu.
+### System and graphics
 
-## 8. CI — zalecane rozszerzenia
+- `perf stat` for hardware counters.
+- `strace -c` for syscall cost, for diagnostics only; tracing overhead changes measurements.
+- `WAYLAND_DEBUG=1` for protocol diagnosis, not performance benchmarking.
+- Use a GPU profiler appropriate to the selected backend only after a GPU backend exists.
 
-Obecny workflow wykonuje Rust-only guard, rustfmt, workspace tests i Clippy. Kolejne etapy:
+## 7. Performance experiment procedure
+
+1. Record commit, Rust version, kernel, CPU, RAM, compositor, font, and resolution.
+2. Use a release build with debug symbols if required by the profiler.
+3. Run the benchmark several times and record medians/percentiles.
+4. Capture CPU and/or heap profiles.
+5. Select one hotspot and state one hypothesis.
+6. Change only that area.
+7. Run all correctness tests.
+8. Repeat the benchmark under identical conditions.
+9. Check memory, latency, and throughput; one metric must not hide a regression in another.
+10. Record the result and decision. If the difference is within noise, avoid complicating the code.
+
+## 8. CI — recommended extensions
+
+The current workflow is intended to run the Rust-only guard, rustfmt, workspace tests, and Clippy. Recommended next steps:
+
 - [ ] `cargo doc --workspace --no-deps`.
-- [ ] Test MSRV 1.85 oraz stable.
-- [ ] Linux test matrix; później inne wspierane platformy.
-- [ ] Fuzz smoke job z ograniczonym czasem.
+- [ ] Test MSRV 1.85 and stable Rust.
+- [ ] Linux test matrix; add other supported platforms later.
+- [ ] Time-bounded fuzz smoke job.
 - [ ] Dependency audit.
-- [ ] Benchmark smoke (nie pełne noisy wall-clock threshold w zwykłym CI).
-- [ ] Nightly job dla Miri/sanitizer jeśli wybrane komponenty są kompatybilne.
-- [ ] Artefakty benchmarków i porównania względem baseline.
-- [ ] Release build smoke test.
+- [ ] Benchmark smoke tests (avoid noisy wall-clock thresholds in ordinary CI).
+- [ ] Nightly Miri/sanitizer job where selected components are compatible.
+- [ ] Benchmark artifacts and baseline comparisons.
+- [ ] Release-build smoke test.
 
-## 9. Zasady interpretacji wyników
+## 9. How to interpret results
 
-- Szybkość parsera w MB/s nie oznacza niskiej latencji wpisywania.
-- Niski RSS w idle nie oznacza niskiego peak RSS przy obrazach.
-- FPS bez input-to-photon latency może ukrywać opóźnienia.
-- Dirty rendering nie pomoże, jeśli parser/PTY blokuje event loop.
-- GPU może pogorszyć małe aktualizacje przez upload/synchronizację.
-- Cache poprawia throughput, ale może zwiększyć RSS; musi mieć budżet.
-- SIMD i unsafe nie są automatycznie szybsze.
-- Wyniki z debug build nie są reprezentatywne dla release.
-- Każdy benchmark musi opisywać scenariusz i środowisko.
+- Parser throughput in MB/s does not equal low typing latency.
+- Low idle RSS does not imply low peak RSS with images.
+- FPS without input-to-photon latency can hide delays.
+- Dirty rendering will not help if the parser or PTY blocks the event loop.
+- A GPU can make small updates slower because of upload and synchronization costs.
+- Caches can improve throughput while increasing RSS; enforce a budget.
+- SIMD and unsafe code are not automatically faster.
+- Debug-build results do not represent release performance.
+- Every benchmark must document its workload and environment.
 
-
-## 10. Dodatkowe wymagania z researchu
+## 10. Additional requirements from research
 
 ### Conformance harness
-- [ ] Zbudować headless harness terminal core niezależny od GUI.
-- [ ] Rozważyć esctest jako automatyczny zestaw sekwencji po sprawdzeniu licencji i integracji CI.
-- [ ] Używać vttest jako testu manualnego; zapisywać wersję i wyniki.
-- [ ] Dla każdego testu określić oracle: byte response, terminal state, screenshot/golden czy ręczna inspekcja.
-- [ ] Nie traktować wszystkich scenariuszy vttest jako automatycznie gate'owalnych.
+
+- [ ] Build a headless terminal-core harness independent of the GUI.
+- [ ] Evaluate esctest as an automated sequence suite after reviewing its license and CI integration.
+- [ ] Use vttest for manual validation; record its version and results.
+- [ ] Define an oracle for every test: byte response, terminal state, screenshot/golden image, or manual inspection.
+- [ ] Do not treat every vttest scenario as an automatically gateable test.
 
 ### Unicode fixtures
-- [ ] Przypiąć wersję UCD/Unicode do release'u.
-- [ ] Wykorzystać GraphemeBreakTest, EastAsianWidth, LineBreak i emoji-test.
-- [ ] Testować ambiguous width z CJK on/off.
-- [ ] Testować emoji ZWJ i variation selectors na poziomie całego stringa/grapheme.
-- [ ] Oddzielić testy segmentation, cell width, shaping i raster output.
+
+- [ ] Pin the UCD/Unicode version used by each release.
+- [ ] Use GraphemeBreakTest, EastAsianWidth, LineBreak, and emoji-test data.
+- [ ] Test ambiguous width with CJK mode both enabled and disabled.
+- [ ] Test emoji ZWJ sequences and variation selectors at whole-string/grapheme level.
+- [ ] Separate segmentation, cell-width, shaping, and raster-output tests.
 
 ### Wayland integration
-- [ ] Testować buffer release niezależnie od frame callback; symulować opóźnione release.
-- [ ] Testować fractional scaling 1.0, 1.25, 1.5, 1.75 i 2.0 z rounding i viewporter.
-- [ ] Testować presentation feedback i fallback bez global.
-- [ ] Testować bind najwyższej wersji globalu nieprzekraczającej wersji serwera.
-- [ ] IME: preedit, commit, cancel, focus enter/leave i multi-seat.
 
-### PTY / scheduler
-- [ ] Test drop session i sprawdzić shutdown/reap zgodnie z polityką.
-- [ ] Test escalation HUP/TERM, timeout, KILL i wait/reap.
-- [ ] Test flood output z jednoczesnym wpisywaniem; mierzyć p99 input latency.
-- [ ] Test queue saturation/backpressure i fairness.
+- [ ] Test buffer release independently from frame callbacks; simulate delayed release.
+- [ ] Test fractional scaling at 1.0, 1.25, 1.5, 1.75, and 2.0 with rounding and viewporter behavior.
+- [ ] Test presentation feedback and fallback when the global is unavailable.
+- [ ] Bind the highest global version that does not exceed the server-supported version.
+- [ ] Test IME preedit, commit, cancel, focus enter/leave, and multi-seat behavior where applicable.
+
+### PTY and scheduler
+
+- [ ] Drop a session and verify shutdown/reaping against the documented policy.
+- [ ] Test HUP/TERM escalation, timeout, KILL, wait, and reap.
+- [ ] Test output flooding while typing; measure p99 input latency.
+- [ ] Test queue saturation, backpressure, and fairness.
 
 ### Renderer/font experiments
-- [ ] Benchmark fontdue vs cosmic-text dla ASCII, CJK, emoji, fallback i cold start.
-- [ ] Mierzyć allocations/frame i cache bytes.
-- [ ] Testować persistent shaping context/cache i eviction.
-- [ ] Dodać frame-to-present measurement z Wayland presentation-time.
 
+- [ ] Benchmark fontdue against cosmic-text for ASCII, CJK, emoji, fallback, and cold start.
+- [ ] Measure allocations per frame and cache bytes.
+- [ ] Test persistent shaping contexts/caches and eviction.
+- [ ] Add frame-to-present measurement using Wayland presentation-time where available.
 
-## 11. Benchmarki porównawcze — dodatkowe wnioski
+## 11. Comparative benchmark workloads and findings
 
-- [ ] Dodać zestawy workloadów podobne do VTE benchmark / Termbench: dense cells, long lines, scrolling (full/partial/top/bottom region), Unicode/CJK/emoji, kolor per cell, CSI-heavy, image payload.
-- [ ] Mierzyć osobno throughput parsowania i czas do prezentacji. Benchmark typu cat + DSR może sprawdzić, czy parser przetworzył strumień przed odpowiedzią, ale nie dowodzi, że ostatnia klatka została już pokazana.
-- [ ] Dla każdej tabeli wyników podać dokładny commit, wersję terminala, OS/kernel, CPU/GPU, compositor, font, rozmiar okna, scrollback limit, build profile, rozgrzanie cache i liczbę powtórzeń.
-- [ ] Raportować medianę, p90/p95/p99 i rozrzut; nie tylko średnią.
-- [ ] Nie używać wyników z różnych rozmiarów okna, fontów i maszyn do rankingu.
-- [ ] Uwzględnić power/CPU idle i memory footprint; na terminalu ważna jest też praca bez aktywnego outputu.
-- [ ] Traktować feature matrices (np. terminfo.dev) jako testowe snapshoty, nie normatywne specyfikacje.
-- [ ] Nie przepisywać architektury na podstawie marketingowych deklaracji szybkości konkurencji. Z kodu referencyjnego wyciągać hipotezy, a decyzje potwierdzać własnym profilem.
-- [ ] Dodać baseline compatibility profile inspirowany popularnymi terminalami: core VT, modern TUI, rich protocols, Unicode, graphics i IME; raportować każdą kategorię osobno.
+- [ ] Add workloads inspired by VTE benchmark/Termbench: dense cells, long lines, full/partial/top/bottom-region scrolling, Unicode/CJK/emoji, per-cell color, CSI-heavy output, and image payloads.
+- [ ] Measure parser throughput and presentation latency separately. A cat + DSR-style benchmark can show that a parser processed a stream before responding; it does not prove that the final frame has already been displayed.
+- [ ] Every result table must record exact commit, terminal version, OS/kernel, CPU/GPU, compositor, font, window size, scrollback limit, build profile, cache warm-up, and repetition count.
+- [ ] Report median, p90/p95/p99, and spread, not only the average.
+- [ ] Do not rank results collected with different window sizes, fonts, or machines.
+- [ ] Include power/idle CPU and memory footprint; an interactive terminal must also behave well when no output is arriving.
+- [ ] Treat feature matrices such as terminfo.dev as test snapshots, not normative specifications.
+- [ ] Do not redesign architecture based on marketing performance claims. Use reference source code to form hypotheses and validate decisions with local profiles.
+- [ ] Add a compatibility baseline inspired by popular terminals: core VT, modern TUI, rich protocols, Unicode, graphics, and IME. Report each category separately.
 
-Źródła benchmarków i architektury: [Warp performance benchmarks](https://docs.warp.dev/terminal/comparisons/performance/), [Terminfo.dev](https://terminfo.dev/), [Ghostty architecture notes](https://github.com/ghostty-org/ghostty/blob/main/README.md), [Tern benchmark study](https://web.stanford.edu/~kaicui/projects/tern/).
+Benchmark and architecture sources: [Warp performance benchmarks](https://docs.warp.dev/terminal/comparisons/performance/), [Terminfo.dev](https://terminfo.dev/), [Ghostty architecture notes](https://github.com/ghostty-org/ghostty/blob/main/README.md), and [Tern benchmark study](https://web.stanford.edu/~kaicui/projects/tern/).
