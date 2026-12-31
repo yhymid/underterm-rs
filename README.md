@@ -28,7 +28,8 @@ cargo clippy --workspace --all-targets --locked
 
 - [Full roadmap and implementation status](docs/ROADMAP.md) — completed work, remaining work, phased milestones, optimization backlog and out-of-roadmap ideas.
 - [Testing and performance handbook](docs/TESTING_AND_PERFORMANCE.md) — test matrix, fuzzing, benchmarks, profiling, memory and latency measurements.
-- [Technical references](docs/REFERENCES.md) — upstream project, Rust, VT/xterm, Unicode, Wayland, Kitty Graphics Protocol and profiling sources.
+- [Technical references](docs/REFERENCES.md) — curated standards, APIs and technical references.
+- [Research catalog](docs/RESEARCH_INDEX.md) — 123 distinct sources, research findings and implementation consequences.
 - [Rust rewrite notes](RUST_REWRITE.md) — architecture rules and current implementation summary.
 
 ## Current limitations
