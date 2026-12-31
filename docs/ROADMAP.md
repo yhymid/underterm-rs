@@ -24,9 +24,7 @@
 
 ## 2. Stan repozytorium — co już jest zrobione
 
-Aktualny HEAD sprawdzony: `b019e0fea7bd5dc8dca9d7a564f118f2929209fc` (`style(wayland): apply rustfmt formatting`).
-
-Ostatni sprawdzony GitHub Actions run: [#181](https://github.com/yhymid/underterm-rs/actions/runs/52269838127) — zakończony sukcesem. Obejmuje Rust-only guard, rustfmt, testy workspace i Clippy. To potwierdza stan tego commita, nie przyszłych zmian.
+Dokumentacja zresearchowana i zaktualizowana na branchu `rust-rewrite` dnia 2026-12-31. Najnowszy stan kodu bazowego opisywany w tej roadmapie to commit `b019e0fea7bd5dc8dca9d7a564f118f2929209fc`; późniejsze commity w tej serii zmieniają dokumentację, nie implementację runtime. Poprzedni CI run #181 dla kodu bazowego przeszedł Rust-only guard, rustfmt, workspace tests i Clippy. CI dla nowych commitów dokumentacyjnych należy sprawdzić osobno.
 
 ### 2.1 Workspace i crate'y
 
