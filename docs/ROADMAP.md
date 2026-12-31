@@ -191,14 +191,16 @@ The order is deliberate: correctness and observability first, then a real backen
 ### Phase 0 — secure the foundation
 
 1. [ ] Add `docs/ARCHITECTURE.md` with a data-flow diagram and crate boundaries.
-2. [ ] Add architecture decision records (ADRs) for the event loop, font stack, GPU, images, and configuration.
-3. [ ] Define MSRV policy and test exactly Rust 1.85 plus stable.
-4. [ ] Require `cargo test --workspace --all-targets --locked`.
-5. [ ] Keep a test that rejects C/C++ files and legacy build files (the CI guard already exists).
-6. [ ] Add `cargo doc --workspace --no-deps` to validation.
-7. [ ] Add a minimal startup smoke test once the application binary exists.
-8. [ ] Record the current performance baseline before major changes.
-9. [ ] Reproduce every bug with a test before changing implementation.
+2. [x] Add an evidence-based Wayland/event-loop research note: `docs/ARCHITECTURE_RESEARCH_WAYLAND.md`.
+3. [ ] Convert its recommendations into reviewed ADRs before selecting the final runtime dependencies.
+4. [ ] Add architecture decision records (ADRs) for the event loop, font stack, GPU, images, and configuration.
+5. [ ] Define MSRV policy and test exactly Rust 1.85 plus stable.
+6. [ ] Require `cargo test --workspace --all-targets --locked`.
+7. [ ] Keep a test that rejects C/C++ files and legacy build files (the CI guard already exists).
+8. [ ] Add `cargo doc --workspace --no-deps` to validation.
+9. [ ] Add a minimal startup smoke test once the application binary exists.
+10. [ ] Record the current performance baseline before major changes.
+11. [ ] Reproduce every bug with a test before changing implementation.
 
 **Exit criteria:** stable CI, documented architecture, reproducible tests, and an initial performance baseline.
 
