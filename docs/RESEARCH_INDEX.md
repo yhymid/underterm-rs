@@ -1,6 +1,6 @@
 # underterm-rs — katalog researchu technicznego
 
-> Aktualizacja: 2026-12-31. Katalog zawiera 129 odrębnych referencji zebrane w researchu. Oznaczenie „sprawdzone” oznacza, że strona lub jej indeksowana treść została zweryfikowana w tym researchu; nie oznacza przeczytania każdej strony w całości. Nie jest to deklaracja 1000 przeczytanych witryn. Normatywne specyfikacje mają pierwszeństwo przed blogami, kopiami i materiałami wtórnymi.
+> Aktualizacja: 2026-12-31. Katalog zawiera 134 odrębne referencje zebrane w researchu. Oznaczenie „sprawdzone” oznacza, że strona lub jej indeksowana treść została zweryfikowana w tym researchu; nie oznacza przeczytania każdej strony w całości. Nie jest to deklaracja 1000 przeczytanych witryn. Normatywne specyfikacje mają pierwszeństwo przed blogami, kopiami i materiałami wtórnymi.
 
 ## Jak korzystać
 - Normatywne/specyfikacja: definiuje protokół lub algorytm.
@@ -171,5 +171,12 @@
 128. [tinf Rust crate](https://docs.rs/tinf/latest/tinf/) — Rust terminfo parser/capability access, candidate for diagnostics or tests rather than mandatory runtime dependency.
 129. [xterm.js package/addons](https://www.npmjs.com/package/@xterm/xterm) — useful comparison for addon boundaries: clipboard, fit, image, search, serialize, Unicode and WebGL. Sprawdzone.
 
-## K. Granice tego researchu
+## K. Benchmarki porównawcze i badania
+130. [Warp terminal performance benchmarks](https://docs.warp.dev/terminal/comparisons/performance/) — zestaw porównań z Alacritty/WezTerm i opis VTE benchmark/Termbench; źródło samo wskazuje ograniczenia porównywania i brak pełnego input latency. Nie traktować historycznych liczb jako aktualnego rankingu. Sprawdzone.
+131. [Terminfo.dev](https://terminfo.dev/) — współczesna macierz feature compatibility oparta o automatyczne testy; pomocna do ustalenia feature baseline, nie normatywna specyfikacja. Sprawdzone.
+132. [Ghostty architecture and compatibility notes](https://github.com/ghostty-org/ghostty/blob/main/README.md) — opis xterm audit, multi-thread read/write/render architecture i SIMD parser. To projektowe deklaracje upstream, które należy weryfikować kodem i benchmarkami. Sprawdzone.
+133. [Tern terminal benchmark study](https://web.stanford.edu/~kaicui/projects/tern/) — porównuje throughput, CJK/emoji, colored output i startup na kontrolowanym sprzęcie; przydatny wzór raportowania, ale wyniki dotyczą konkretnej maszyny. Sprawdzone.
+134. [Terminal Lucidity: Envisioning the Future of the Terminal](https://www.inf.usi.ch/lanza/PUBS/P/MacI2025a.pdf) — badanie potrzeb użytkowników terminali oparte na analizie pytań Stack Exchange; źródło do backlogu UX, nie specyfikacja protokołu. Sprawdzone.
+
+## L. Granice tego researchu
 Ten pass zebrał 123 odrębne referencje i zweryfikował treści kluczowych stron/specyfikacji na poziomie dostępnych dokumentów i wyników. Nie jest to 1000 indywidualnie przeczytanych witryn. Nie należy dobijać do liczby przez duplikaty, mirror sites lub niepowiązane artykuły. Dalsze passes powinny rozbudowywać katalog per protokół Wayland, per rodzina sekwencji xterm, per moduł źródłowy konkurencyjnych terminali i per benchmark hot path.
